@@ -41,24 +41,35 @@ export default function HelpdeskWorkspaceView({
 }: HelpdeskWorkspaceViewProps) {
   const [activeMenu, setActiveMenu] = useState<string>('dashboard');
   const [globalSearch, setGlobalSearch] = useState('');
-  const [selectedCaseNumber, setSelectedCaseNumber] = useState<string>(
-    snapshot.cases?.[0]?.caseNumber || 'NS-2026-1001'
-  );
+  const [selectedCaseNumberState, setSelectedCaseNumber] = useState('');
   const [wardFilter, setWardFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
 
   const cases = snapshot.cases || [];
+  const selectedCaseNumber = cases.some(
+    (c: any) => c.caseNumber === selectedCaseNumberState
+  )
+    ? selectedCaseNumberState
+    : cases[0]?.caseNumber || '';
+
   const assistedCases = cases.filter(
-    (c: any) =>
-      c.submittedChannel === 'Ward Desk' ||
-      c.submittedChannel === 'Assisted' ||
-      c.requiresHumanReview
+    (c: any) => {
+      const submittedVia = String(c.submittedVia || c.submittedChannel || '');
+      return (
+        /ward desk|assisted|ওয়ার্ড|ওয়ার্ড|হেল্পডেস্ক/i.test(submittedVia) ||
+        c.requiresHumanReview
+      );
+    }
   );
   const missingInfoCases = cases.filter(
-    (c: any) =>
-      !c.assetId ||
-      c.requiresHumanReview ||
-      (c.confidenceScore && Number(c.confidenceScore) < 0.85)
+    (c: any) => {
+      const confidence = c.aiConfidence ?? c.confidenceScore;
+      return (
+        !c.assetId ||
+        c.requiresHumanReview ||
+        (confidence != null && Number(confidence) < 0.85)
+      );
+    }
   );
 
   const menuItems: SidebarMenuItem[] = [
@@ -107,8 +118,8 @@ export default function HelpdeskWorkspaceView({
     const matchesSearch =
       !globalSearch.trim() ||
       c.caseNumber?.toLowerCase().includes(globalSearch.toLowerCase()) ||
-      c.titleBn?.toLowerCase().includes(globalSearch.toLowerCase()) ||
-      c.landmarkText?.toLowerCase().includes(globalSearch.toLowerCase()) ||
+      c.title?.toLowerCase().includes(globalSearch.toLowerCase()) ||
+      c.landmark?.toLowerCase().includes(globalSearch.toLowerCase()) ||
       c.citizenName?.toLowerCase().includes(globalSearch.toLowerCase());
     const matchesWard = wardFilter === 'ALL' || c.wardId === wardFilter;
     const matchesStatus = statusFilter === 'ALL' || c.status === statusFilter;
@@ -227,15 +238,15 @@ export default function HelpdeskWorkspaceView({
                             {c.citizenName || 'জনাব আব্দুর রহিম'}
                           </div>
                           <div className="text-[#64748B]">
-                            মাধ্যম: {c.submittedChannel || c.submittedVia || 'ওয়েব পোর্টাল'}
+                            মাধ্যম: {c.submittedVia || c.submittedChannel || 'ওয়েব পোর্টাল'}
                           </div>
                         </td>
                         <td className="py-3.5 px-4 max-w-xs">
                           <div className="font-bold text-[#1E293B] truncate">
-                            {c.titleBn || c.title}
+                            {c.title}
                           </div>
                           <div className="text-[#64748B] truncate">
-                            {c.landmarkText || c.landmark}
+                            {c.landmark}
                           </div>
                         </td>
                         <td className="py-3.5 px-4 font-medium text-[#1E293B]">
@@ -371,11 +382,11 @@ export default function HelpdeskWorkspaceView({
                               {c.wardId}
                             </div>
                             <div className="text-[#64748B]">
-                              {c.landmarkText || c.landmark}
+                              {c.landmark}
                             </div>
                           </td>
                           <td className="py-3.5 px-4 font-bold text-[#1E293B]">
-                            {c.titleBn || c.title}
+                            {c.title}
                           </td>
                           <td className="py-3.5 px-4 text-[#1E293B]">
                             {dept?.nameBn || c.primaryDepartmentId}
@@ -435,11 +446,11 @@ export default function HelpdeskWorkspaceView({
                       </td>
                       <td className="py-3.5 px-4">
                         <div className="font-bold text-[#1E293B]">
-                          {c.titleBn || c.title}
+                          {c.title}
                         </div>
                         <div className="text-[#64748B] flex items-center gap-1 mt-0.5">
                           <MapPin className="w-3 h-3" />
-                          <span>{c.landmarkText || c.landmark || 'ল্যান্ডমার্ক অস্পষ্ট'}</span>
+                          <span>{c.landmark || 'ল্যান্ডমার্ক অস্পষ্ট'}</span>
                         </div>
                       </td>
                       <td className="py-3.5 px-4 text-[#B45309] font-medium">

@@ -23,6 +23,7 @@ interface IntakeAndAssistantViewProps {
   snapshot: PlatformSnapshot;
   activeRole: ActiveRole;
   linkedCaseNumber?: string | null;
+  initialCategory?: string | null;
   onCaseCreated: (caseNumber: string, updatedSnapshot: PlatformSnapshot) => void;
 }
 
@@ -105,9 +106,10 @@ export default function IntakeAndAssistantView({
   snapshot,
   activeRole,
   linkedCaseNumber,
+  initialCategory,
   onCaseCreated,
 }: IntakeAndAssistantViewProps) {
-  const [title, setTitle] = useState('');
+  const [title, setTitle] = useState(initialCategory ?? '');
   const [description, setDescription] = useState('');
   const [wardId, setWardId] = useState('WARD-03');
   const [landmark, setLandmark] = useState('');
@@ -314,6 +316,11 @@ export default function IntakeAndAssistantView({
           <p className="text-sm text-slate-600 mt-1">
             আপনার এলাকার বর্জ্য, ড্রেনেজ, সড়কবাতি বা রাস্তার সমস্যা সহজ বাংলায় লিখুন অথবা কণ্ঠে বলুন। কোন বিভাগ ও কোন কর্মকর্তা সমাধান করবেন তা তাৎক্ষণিক দেখতে পাবেন।
           </p>
+          {initialCategory && (
+            <p className="mt-2 text-xs font-semibold text-[#005b32]">
+              নির্বাচিত বিভাগ: {initialCategory}
+            </p>
+          )}
         </div>
 
         <button

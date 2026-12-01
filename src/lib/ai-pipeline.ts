@@ -1,20 +1,3 @@
-import { GoogleGenAI, Type } from '@google/genai';
-
-const getAiClient = () => {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-    return null;
-  }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
-};
-
 export interface PipelineInput {
   text: string;
   voiceTranscript?: string;
@@ -25,6 +8,24 @@ export interface PipelineInput {
   longitude?: number;
   hasImage?: boolean;
   consentGiven?: boolean;
+}
+
+interface ResponsibilityRuleConfig {
+  ruleCode: string;
+  category: string;
+  wardScope?: string | null;
+  assetType?: string | null;
+  primaryDepartmentId: string;
+  secondaryDepartments?: unknown;
+  confidenceThreshold?: number | null;
+  requiresHumanReviewIfLow?: boolean | null;
+  descriptionBn: string;
+  isActive?: boolean | null;
+}
+
+interface DepartmentDirectoryEntry {
+  deptId: string;
+  nameBn: string;
 }
 
 export interface PipelineOutput {
@@ -148,7 +149,9 @@ export async function runTenStepComplaintPipeline(
     wardId: string;
     latitude: number;
     longitude: number;
-  }> = []
+  }> = [],
+  configuredRules: ResponsibilityRuleConfig[] = [],
+  departmentDirectory: DepartmentDirectoryEntry[] = []
 ): Promise<PipelineOutput> {
   const combinedText = [input.text, input.voiceTranscript].filter(Boolean).join(' ').trim();
 
@@ -182,49 +185,12 @@ export async function runTenStepComplaintPipeline(
   if (hasLight) matchedCategories.push('Streetlight');
   if (hasRoad) matchedCategories.push('Road');
 
-  let primaryCategory: 'Waste' | 'Drainage' | 'Streetlight' | 'Road' | 'Other' | 'Uncertain' =
-    matchedCategories[0] || 'Uncertain';
+  let primaryCategory: PipelineOutput['step3Classification']['category'] = 'Uncertain';
+  if (matchedCategories.length > 0) {
+    primaryCategory = matchedCategories[0];
+  }
   let confidence = matchedCategories.length === 1 ? 0.92 : matchedCategories.length > 1 ? 0.88 : 0.54;
   let reasonBn = 'নাগরিকের বিবরণে থাকা কীওয়ার্ড এবং সরকারি দায়িত্ব-নিয়ম অনুযায়ী শ্রেণিবিন্যাস করা হয়েছে।';
-
-  // Optional Gemini refinement for nuanced Bangla text
-  const ai = getAiClient();
-  if (ai && combinedText.length >= 10) {
-    try {
-      const response = await ai.models.generateContent({
-        model: 'gemini-3.8-flash',
-        contents: `Analyze this Bangladesh City Corporation citizen complaint in Bangla and return JSON: "${combinedText}"`,
-        config: {
-          systemInstruction:
-            'You are the Nagorik Sathi AI classifier for Bangladesh City Corporations. Classify into Waste, Drainage, Streetlight, Road, Other, or Uncertain. Keep reasonBn concise in Bangla.',
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              category: { type: Type.STRING },
-              confidence: { type: Type.NUMBER },
-              reasonBn: { type: Type.STRING },
-              keywords: { type: Type.ARRAY, items: { type: Type.STRING } },
-              durationClue: { type: Type.STRING },
-              severityClue: { type: Type.STRING },
-            },
-          },
-        },
-      });
-      if (response.text) {
-        const parsed = JSON.parse(response.text);
-        if (['Waste', 'Drainage', 'Streetlight', 'Road', 'Other', 'Uncertain'].includes(parsed.category)) {
-          if (matchedCategories.length === 0) {
-            primaryCategory = parsed.category;
-          }
-          confidence = Math.max(0.5, Math.min(0.98, Number(parsed.confidence) || confidence));
-          if (parsed.reasonBn) reasonBn = parsed.reasonBn;
-        }
-      }
-    } catch {
-      // Fallback to deterministic rule engine seamlessly
-    }
-  }
 
   const categoryNameMap: Record<string, string> = {
     Waste: 'বর্জ্য ব্যবস্থাপনা (Waste)',
@@ -293,7 +259,7 @@ export async function runTenStepComplaintPipeline(
     },
   };
 
-  const primaryRule = deptMap[primaryCategory] || {
+  const fallbackPrimaryRule = deptMap[primaryCategory] || {
     deptId: 'DEPT-COORD',
     nameBn: 'কেন্দ্রীয় নাগরিক সমন্বয় ও তদারকি সেল',
     ruleRef: 'RULE-GEN-00 (মানব-পর্যালোচনা ও সমন্বয় বিধি)',
@@ -301,12 +267,73 @@ export async function runTenStepComplaintPipeline(
     defaultAssetType: 'Unknown',
   };
 
-  const secondaryDepartments = matchedCategories.map((cat, idx) => ({
-    deptId: deptMap[cat].deptId,
-    nameBn: deptMap[cat].nameBn,
-    taskTitleBn: deptMap[cat].taskTitleBn,
-    sequenceOrder: idx + 1,
-  }));
+  const matchingRules = configuredRules
+    .filter(
+      (rule) =>
+        rule.isActive !== false &&
+        (rule.category === primaryCategory ||
+          (rule.category === 'Multi' && matchedCategories.length > 1)) &&
+        (!rule.wardScope || rule.wardScope === 'ALL' || rule.wardScope === resolvedWardId)
+    )
+    .sort((a, b) => {
+      const aWardSpecific = a.wardScope === resolvedWardId ? 1 : 0;
+      const bWardSpecific = b.wardScope === resolvedWardId ? 1 : 0;
+      return bWardSpecific - aWardSpecific;
+    });
+  const configuredRule = matchingRules[0];
+  const configuredPrimaryDepartment = configuredRule
+    ? departmentDirectory.find(
+        (department) => department.deptId === configuredRule.primaryDepartmentId
+      )
+    : undefined;
+  const primaryRule = configuredRule
+    ? {
+        deptId: configuredRule.primaryDepartmentId,
+        nameBn: configuredPrimaryDepartment?.nameBn || configuredRule.primaryDepartmentId,
+        ruleRef: configuredRule.ruleCode,
+        taskTitleBn:
+          configuredRule.descriptionBn ||
+          `${categoryNameMap[primaryCategory] || primaryCategory} সংশ্লিষ্ট কাজ সম্পন্ন`,
+        defaultAssetType:
+          configuredRule.assetType ||
+          deptMap[primaryCategory]?.defaultAssetType ||
+          'Unknown',
+      }
+    : fallbackPrimaryRule;
+
+  const configuredSecondaryDepartmentIds = Array.isArray(
+    configuredRule?.secondaryDepartments
+  )
+    ? configuredRule.secondaryDepartments.filter(
+        (departmentId): departmentId is string =>
+          typeof departmentId === 'string' &&
+          departmentId.length > 0 &&
+          departmentId !== primaryRule.deptId
+      )
+    : [];
+  const secondaryDepartments = configuredRule
+    ? [primaryRule.deptId, ...configuredSecondaryDepartmentIds].map(
+        (departmentId, idx) => {
+          const department = departmentDirectory.find(
+            (item) => item.deptId === departmentId
+          );
+          return {
+            deptId: departmentId,
+            nameBn: department?.nameBn || departmentId,
+            taskTitleBn:
+              idx === 0
+                ? primaryRule.taskTitleBn
+                : `${department?.nameBn || departmentId} সংশ্লিষ্ট কাজ সম্পন্ন`,
+            sequenceOrder: idx + 1,
+          };
+        }
+      )
+    : matchedCategories.map((cat, idx) => ({
+        deptId: deptMap[cat].deptId,
+        nameBn: deptMap[cat].nameBn,
+        taskTitleBn: deptMap[cat].taskTitleBn,
+        sequenceOrder: idx + 1,
+      }));
 
   if (secondaryDepartments.length === 0) {
     secondaryDepartments.push({
@@ -386,11 +413,19 @@ export async function runTenStepComplaintPipeline(
 
   // Step 9: Confidence & Escalation Protocol (Human-in-the-Loop)
   const escalationReasonsBn: string[] = [];
+  const confidenceThreshold =
+    configuredRule?.confidenceThreshold ?? 0.75;
   if (isEmergency) {
     escalationReasonsBn.push('জরুরি বিপদ সংকেত শনাক্ত হয়েছে—অবিলম্বে ৯৯৯ ও মানব-পর্যালোচনায় প্রেরণ।');
   }
-  if (confidence < 0.75 || primaryCategory === 'Uncertain') {
-    escalationReasonsBn.push('AI শ্রেণিবিন্যাসের Confidence থ্রেশহোল্ডের (০.৭৫) নিচে থাকায় কর্মকর্তার যাচাই বাধ্যতামূলক।');
+  if (
+    (confidence < confidenceThreshold &&
+      configuredRule?.requiresHumanReviewIfLow !== false) ||
+    primaryCategory === 'Uncertain'
+  ) {
+    escalationReasonsBn.push(
+      `AI শ্রেণিবিন্যাসের Confidence থ্রেশহোল্ডের (${confidenceThreshold.toFixed(2)}) নিচে থাকায় কর্মকর্তার যাচাই বাধ্যতামূলক।`
+    );
   }
   if (matchedCategories.length > 1) {
     escalationReasonsBn.push(

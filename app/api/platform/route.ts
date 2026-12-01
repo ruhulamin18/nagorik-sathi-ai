@@ -6,6 +6,7 @@ import {
   executeSupervisorAction,
   submitCitizenFeedbackOrReopen,
   createAdminConfigItem,
+  deleteAdminConfigItem,
   getOrCreateFirebaseUser,
 } from '@/src/db/repository.ts';
 import { runTenStepComplaintPipeline } from '@/src/lib/ai-pipeline.ts';
@@ -19,7 +20,7 @@ export async function GET() {
   } catch (error: any) {
     console.error('GET /api/platform error:', error);
     return NextResponse.json(
-      { error: error.message || 'ডাটাবেস থেকে তথ্য লোড করতে সমস্যা হয়েছে।' },
+      { error: error.message || 'ডেমো তথ্য লোড করতে সমস্যা হয়েছে।' },
       { status: 500 }
     );
   }
@@ -53,7 +54,9 @@ export async function POST(req: NextRequest) {
           longitude: payload.longitude,
           consentGiven: true,
         },
-        snapshotBefore.cases
+        snapshotBefore.cases,
+        snapshotBefore.responsibilityRules,
+        snapshotBefore.departments
       );
 
       const createdCase = await createNewComplaintCase({
@@ -111,6 +114,12 @@ export async function POST(req: NextRequest) {
 
     if (action === 'ADMIN_CONFIG') {
       const result = await createAdminConfigItem(payload);
+      const snapshot = await getPlatformSnapshot();
+      return NextResponse.json({ result, snapshot });
+    }
+
+    if (action === 'DELETE_CONFIG') {
+      const result = await deleteAdminConfigItem(payload);
       const snapshot = await getPlatformSnapshot();
       return NextResponse.json({ result, snapshot });
     }

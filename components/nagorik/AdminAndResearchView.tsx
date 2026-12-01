@@ -41,17 +41,17 @@ export default function AdminAndResearchView({
   const [globalSearch, setGlobalSearch] = useState('');
 
   // Admin Rule Creation Form State
-  const [ruleCode, setRuleCode] = useState('R-109');
-  const [issueCategory, setIssueCategory] = useState('Drainage & Waterlogging');
-  const [primaryDeptId, setPrimaryDeptId] = useState('DEPT-DRAIN');
-  const [supportingDeptId, setSupportingDeptId] = useState('DEPT-WASTE');
-  const [ruleDescBn, setRuleDescBn] = useState(
-    'কালভার্টের মুখে বর্জ্য জমে জলাবদ্ধতা তৈরি হলে প্রথমে বর্জ্য অপসারণ ও পরে ড্রেনেজ বিভাগ কাজ করবে।'
-  );
+  const [ruleCode, setRuleCode] = useState('');
+  const [issueCategory, setIssueCategory] = useState('Drainage');
+  const [primaryDeptIdState, setPrimaryDeptId] = useState('');
+  const [supportingDeptIdState, setSupportingDeptId] = useState('');
+  const [ruleDescBn, setRuleDescBn] = useState('');
   const [savingRule, setSavingRule] = useState(false);
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
+  const [bannerError, setBannerError] = useState(false);
 
   const cases = snapshot.cases || [];
+  const caseTasks = snapshot.caseTasks || [];
   const departments = snapshot.departments || [];
   const wards = snapshot.wards || [];
   const assets = snapshot.assets || [];
@@ -63,6 +63,18 @@ export default function AdminAndResearchView({
   const slaRules = snapshot.slaRules || [];
   const auditLogs = snapshot.auditLogs || [];
   const integrationLogs = snapshot.integrationLogs || [];
+  const primaryDeptId = departments.some(
+    (department: any) => department.deptId === primaryDeptIdState
+  )
+    ? primaryDeptIdState
+    : departments[0]?.deptId || '';
+  const supportingDeptId =
+    supportingDeptIdState !== primaryDeptId &&
+    departments.some(
+      (department: any) => department.deptId === supportingDeptIdState
+    )
+      ? supportingDeptIdState
+      : '';
 
   const adminMenus: SidebarMenuItem[] = [
     {
@@ -119,32 +131,47 @@ export default function AdminAndResearchView({
     e.preventDefault();
     setSavingRule(true);
     setBannerMsg(null);
+    setBannerError(false);
     try {
+      const adminUser = users.find(
+        (user: any) => user.role === 'admin' && user.isActive !== false
+      );
+      if (!adminUser) {
+        throw new Error('কোনো সক্রিয় অ্যাডমিন অ্যাকাউন্ট পাওয়া যায়নি।');
+      }
       const res = await fetch('/api/platform', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'ADMIN_CONFIG',
           payload: {
-            configType: 'RESPONSIBILITY_RULE',
-            ruleCode,
-            issueCategory,
-            primaryDepartmentId: primaryDeptId,
-            supportingDepartmentIds: supportingDeptId ? [supportingDeptId] : [],
-            descriptionBn: ruleDescBn,
-            actorName: 'ড. শফিকুল ইসলাম (সিস্টেম প্রশাসক)',
+            configType: 'RULE',
+            actorUid: adminUser.uid,
+            actorName: adminUser.nameBn || adminUser.name,
+            data: {
+              ruleCode,
+              category: issueCategory,
+              primaryDepartmentId: primaryDeptId,
+              secondaryDepartmentIds: supportingDeptId
+                ? [supportingDeptId]
+                : [],
+              descriptionBn: ruleDescBn,
+            },
           },
         }),
       });
       const data = await res.json();
-      if (data.snapshot && onSnapshotUpdated) {
-        onSnapshotUpdated(data.snapshot);
-      } else {
-        onRefresh();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to save routing rule.');
       }
+      onSnapshotUpdated?.(data.snapshot);
       setBannerMsg(`নতুন রাউটিং নিয়ম (${ruleCode}) সফলভাবে সংরক্ষিত হয়েছে।`);
     } catch (err) {
       console.error(err);
+      setBannerError(true);
+      setBannerMsg(
+        err instanceof Error ? err.message : 'Failed to save routing rule.'
+      );
     } finally {
       setSavingRule(false);
     }
@@ -162,7 +189,11 @@ export default function AdminAndResearchView({
       notifications={snapshot.notifications || []}
     >
       {bannerMsg && (
-        <div className="mb-5 p-3.5 rounded-lg bg-[#15803D]/10 border border-[#15803D]/30 text-xs font-bold text-[#15803D] flex items-center justify-between">
+        <div className={`mb-5 p-3.5 rounded-lg border text-xs font-bold flex items-center justify-between ${
+          bannerError
+            ? 'bg-[#B91C1C]/10 border-[#B91C1C]/30 text-[#B91C1C]'
+            : 'bg-[#15803D]/10 border-[#15803D]/30 text-[#15803D]'
+        }`}>
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>{bannerMsg}</span>
@@ -254,7 +285,13 @@ export default function AdminAndResearchView({
                   {departments.map((d: any, idx: number) => {
                     const deptCode = d.deptId || d.departmentId || `DEPT-${idx}`;
                     const dCases = cases.filter(
-                      (c: any) => c.primaryDepartmentId === deptCode
+                      (c: any) =>
+                        c.primaryDepartmentId === deptCode ||
+                        caseTasks.some(
+                          (task: any) =>
+                            task.caseNumber === c.caseNumber &&
+                            task.departmentId === deptCode
+                        )
                     );
                     const solved = dCases.filter((c: any) =>
                       ['Resolved', 'Closed'].includes(c.status)
@@ -614,6 +651,7 @@ export default function AdminAndResearchView({
                   type="text"
                   required
                   value={ruleCode}
+                  placeholder="উদা: RULE-DRN-06"
                   onChange={(e) => setRuleCode(e.target.value)}
                   className="w-full px-3 py-1.5 border border-[#CBD5E1] rounded text-xs"
                 />
@@ -626,6 +664,7 @@ export default function AdminAndResearchView({
                   type="text"
                   required
                   value={issueCategory}
+                  placeholder="Waste / Drainage / Road"
                   onChange={(e) => setIssueCategory(e.target.value)}
                   className="w-full px-3 py-1.5 border border-[#CBD5E1] rounded text-xs"
                 />
@@ -680,6 +719,7 @@ export default function AdminAndResearchView({
                   type="text"
                   required
                   value={ruleDescBn}
+                  placeholder="রাউটিং নিয়মের বিবরণ"
                   onChange={(e) => setRuleDescBn(e.target.value)}
                   className="w-full px-3 py-1.5 border border-[#CBD5E1] rounded text-xs"
                 />
@@ -716,7 +756,7 @@ export default function AdminAndResearchView({
                         {r.ruleCode}
                       </td>
                       <td className="py-3.5 px-4 font-bold text-[#1E293B]">
-                        {r.issueCategory}
+                        {r.category}
                       </td>
                       <td className="py-3.5 px-4">
                         <div className="font-bold text-[#005b32]">
@@ -724,9 +764,9 @@ export default function AdminAndResearchView({
                         </div>
                         <div className="text-[#64748B]">
                           সহযোগী:{' '}
-                          {Array.isArray(r.supportingDepartmentIds)
-                            ? r.supportingDepartmentIds.join(', ')
-                            : r.supportingDepartmentIds || 'নেই'}
+                          {Array.isArray(r.secondaryDepartments)
+                            ? r.secondaryDepartments.join(', ')
+                            : r.secondaryDepartments || 'নেই'}
                         </div>
                       </td>
                       <td className="py-3.5 px-4 text-[#1E293B]">
@@ -814,10 +854,10 @@ export default function AdminAndResearchView({
               </div>
               <div className="p-3.5 rounded border border-[#E2E8F0] bg-[#F8FAFC]">
                 <div className="font-bold text-[#1E293B]">
-                  ডাটাবেস ও নিরীক্ষা সুরক্ষা
+                  ডেমো ডেটা ও নিরীক্ষা
                 </div>
                 <div className="text-[#64748B] mt-1">
-                  PostgreSQL রিলেশনাল ডাটাবেস ও অপরিবর্তনীয় অডিট ট্রেইল সক্রিয়।
+                  সার্ভার চলাকালীন স্থানীয় ডেমো স্টোরে কার্যকলাপের অডিট ট্রেইল সংরক্ষিত।
                 </div>
               </div>
             </div>

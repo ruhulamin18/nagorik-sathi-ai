@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPlatformSnapshot } from '@/src/db/repository.ts';
-import { GoogleGenAI } from '@google/genai';
 
 export async function POST(req: NextRequest) {
   try {
@@ -67,37 +66,6 @@ export async function POST(req: NextRequest) {
 
     const topDocs = scoredDocs.slice(0, 2).map((s) => s.doc);
     let synthesizedAnswer = topDocs.map((d) => d.contentBn).join('\n\n');
-
-    // Enhance with Gemini strictly grounded on topDocs if API key is present
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (apiKey && apiKey !== 'MY_GEMINI_API_KEY') {
-      try {
-        const ai = new GoogleGenAI({
-          apiKey,
-          httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-        });
-        const contextStr = topDocs
-          .map(
-            (d) =>
-              `[DocID: ${d.docId} | Title: ${d.titleBn} | Effective: ${d.effectiveDate} | Jurisdiction: ${d.jurisdictionBn} | Stale: ${d.isStale}]\nContent: ${d.contentBn}`
-          )
-          .join('\n---\n');
-
-        const resp = await ai.models.generateContent({
-          model: 'gemini-3.8-flash',
-          contents: `প্রশ্ন: "${q}"\nনির্বাচিত প্রযোজ্য এলাকা: "${wardFilter || 'সকল পাইলট ওয়ার্ড'}"\n\nঅনুমোদিত সরকারি নথিসমূহ:\n${contextStr}`,
-          config: {
-            systemInstruction:
-              'You are the Nagorik Sathi AI Approved-Document RAG Assistant. Answer ONLY in Bangla using strictly the provided documents. Never invent fees, deadlines, or laws. Mention the SLA and rule clearly.',
-          },
-        });
-        if (resp.text) {
-          synthesizedAnswer = resp.text;
-        }
-      } catch {
-        // Fallback to direct document excerpt
-      }
-    }
 
     return NextResponse.json({
       found: true,

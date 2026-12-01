@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   Search,
   MapPin,
@@ -29,8 +31,17 @@ import {
   Trees,
   LayoutGrid,
   Users,
+  LogOut,
+  LogIn,
 } from 'lucide-react';
 import type { PlatformSnapshot, ActiveRole, WorkspaceTab } from './types';
+import {
+  clearAuthSession,
+  getAuthSession,
+  isAuthorizedForRole,
+  isProtectedRole,
+  type DemoAuthSession,
+} from '@/lib/auth';
 import {
   StatusBadge,
   StatCard,
@@ -50,6 +61,34 @@ interface NagorikSathiAppProps {
   initialTab?: WorkspaceTab | 'tracking' | 'report' | 'assistant' | string;
   initialRole?: ActiveRole | string;
   initialCaseNumber?: string;
+}
+
+function DataLoadAlert({
+  message,
+  onRetry,
+  loading,
+}: {
+  message: string | null;
+  onRetry: () => void;
+  loading: boolean;
+}) {
+  if (!message) return null;
+  return (
+    <div
+      role="alert"
+      className="relative z-20 mx-auto mt-4 flex max-w-[1440px] items-center justify-between gap-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+    >
+      <span>{message}</span>
+      <button
+        type="button"
+        onClick={onRetry}
+        disabled={loading}
+        className="shrink-0 rounded border border-red-300 px-3 py-1.5 font-semibold disabled:opacity-60"
+      >
+        {loading ? 'লোড হচ্ছে...' : 'আবার চেষ্টা করুন'}
+      </button>
+    </div>
+  );
 }
 
 function normalizeTab(tab?: string): WorkspaceTab {
@@ -149,8 +188,16 @@ export default function NagorikSathiApp({
   initialRole = 'citizen',
   initialCaseNumber,
 }: NagorikSathiAppProps) {
+  const router = useRouter();
+  const [authSession, setAuthSessionState] = useState<DemoAuthSession | null>(
+    null
+  );
+  const [authChecked, setAuthChecked] = useState<boolean>(
+    () => !isProtectedRole(normalizeRole(initialRole))
+  );
   const [snapshot, setSnapshot] = useState<PlatformSnapshot>(EMPTY_SNAPSHOT);
   const [loading, setLoading] = useState(true);
+  const [dataLoadError, setDataLoadError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(() =>
     normalizeTab(initialTab)
   );
@@ -161,6 +208,9 @@ export default function NagorikSathiApp({
     initialCaseNumber || 'NS-2026-1001'
   );
   const [linkedCaseNumber, setLinkedCaseNumber] = useState<string | null>(null);
+  const [selectedComplaintCategory, setSelectedComplaintCategory] = useState<
+    string | null
+  >(null);
   const [selectedWardId, setSelectedWardId] = useState<string>('ALL');
   const [quickSearchQuery, setQuickSearchQuery] = useState('');
   const [quickSearchError, setQuickSearchError] = useState('');
@@ -170,6 +220,7 @@ export default function NagorikSathiApp({
   const applyPlatformData = useCallback(
     (json: PlatformSnapshot) => {
       setSnapshot(json);
+      setDataLoadError(null);
       if (initialCaseNumber && json.cases) {
         const matched = json.cases.find(
           (c: any) =>
@@ -187,12 +238,22 @@ export default function NagorikSathiApp({
   );
 
   const fetchData = useCallback(async () => {
+    setLoading(true);
+    setDataLoadError(null);
     try {
       const res = await fetch('/api/platform', { cache: 'no-store' });
       const json = await res.json();
+      if (!res.ok) {
+        throw new Error(
+          json.error || `Failed to load platform data: HTTP ${res.status}`
+        );
+      }
       applyPlatformData(json);
     } catch (err) {
       console.error('Failed to load platform data:', err);
+      setDataLoadError(
+        err instanceof Error ? err.message : 'প্ল্যাটফর্মের তথ্য লোড করা যায়নি।'
+      );
       setLoading(false);
     }
   }, [applyPlatformData]);
@@ -200,13 +261,29 @@ export default function NagorikSathiApp({
   useEffect(() => {
     let active = true;
     fetch('/api/platform', { cache: 'no-store' })
-      .then((res) => res.json())
+      .then((res) => {
+        return res.json().then((json) => {
+          if (!res.ok) {
+            throw new Error(
+              json.error || `Failed to load platform data: HTTP ${res.status}`
+            );
+          }
+          return json;
+        });
+      })
       .then((json) => {
         if (active) applyPlatformData(json);
       })
       .catch((err) => {
         console.error('Failed to load platform data:', err);
-        if (active) setLoading(false);
+        if (active) {
+          setDataLoadError(
+            err instanceof Error
+              ? err.message
+              : 'প্ল্যাটফর্মের তথ্য লোড করা যায়নি।'
+          );
+          setLoading(false);
+        }
       });
     return () => {
       active = false;
@@ -222,14 +299,69 @@ export default function NagorikSathiApp({
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    const session = getAuthSession();
+    const params = new URLSearchParams(window.location.search);
+    const urlRole = params.get('role');
+    const effectiveRole = urlRole ? normalizeRole(urlRole) : normalizeRole(initialRole);
+
+    if (isProtectedRole(effectiveRole) && !isAuthorizedForRole(session, effectiveRole)) {
+      router.replace(`/login?target=${effectiveRole}`);
+      return;
+    }
+
+    Promise.resolve().then(() => {
+      if (!active) return;
+      setAuthSessionState(session);
+      if (isProtectedRole(effectiveRole)) {
+        setActiveRole(effectiveRole);
+        if (effectiveRole === 'officer') setActiveTab('officer');
+        else if (effectiveRole === 'supervisor') setActiveTab('supervisor');
+        else if (effectiveRole === 'admin') setActiveTab('admin');
+        else if (effectiveRole === 'researcher') setActiveTab('research');
+      }
+      setAuthChecked(true);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [initialRole, router]);
+
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleLogout = useCallback(() => {
+    clearAuthSession();
+    setAuthSessionState(null);
+    setActiveRole('citizen');
+    setActiveTab('home');
+    if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+      router.push('/');
+    } else {
+      scrollToTop();
+    }
+  }, [router]);
+
   const handleRoleSwitch = (newRole: ActiveRole) => {
+    if (isProtectedRole(newRole)) {
+      const latestSession = getAuthSession();
+      setAuthSessionState(latestSession);
+      if (!isAuthorizedForRole(latestSession, newRole)) {
+        router.push(`/login?target=${newRole}`);
+        return;
+      }
+    }
+
     setActiveRole(newRole);
     if (newRole === 'citizen') {
       setActiveTab('home');
+      if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+        router.push('/');
+        return;
+      }
     } else if (newRole === 'officer') {
       setActiveTab('officer');
     } else if (newRole === 'supervisor') {
@@ -270,7 +402,7 @@ export default function NagorikSathiApp({
     }
   };
 
-  if (loading && activeRole !== 'citizen') {
+  if (!authChecked || (loading && activeRole !== 'citizen')) {
     return (
       <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center p-6">
         <div className="bg-white p-4 rounded-xl border border-[#E2E8F0] shadow-xs mb-4">
@@ -295,46 +427,67 @@ export default function NagorikSathiApp({
   // ============================================================================
   if (activeRole === 'ward_desk') {
     return (
-      <HelpdeskWorkspaceView
-        snapshot={snapshot}
-        activeRole="ward_desk"
-        onRoleChange={handleRoleSwitch}
-        onSnapshotUpdated={setSnapshot}
-      />
+      <>
+        <DataLoadAlert
+          message={dataLoadError}
+          onRetry={fetchData}
+          loading={loading}
+        />
+        <HelpdeskWorkspaceView
+          snapshot={snapshot}
+          activeRole="ward_desk"
+          onRoleChange={handleRoleSwitch}
+          onSnapshotUpdated={setSnapshot}
+        />
+      </>
     );
   }
 
   if (activeRole === 'officer') {
     return (
-      <OfficerAndSupervisorView
-        mode="officer"
-        snapshot={snapshot}
-        activeRole="officer"
-        onRoleChange={handleRoleSwitch}
-        onSnapshotUpdated={setSnapshot}
-        onOpenCaseTracker={(caseNum) => {
-          setSelectedCaseNumber(caseNum);
-          setActiveRole('citizen');
-          setActiveTab('track');
-        }}
-      />
+      <>
+        <DataLoadAlert
+          message={dataLoadError}
+          onRetry={fetchData}
+          loading={loading}
+        />
+        <OfficerAndSupervisorView
+          mode="officer"
+          snapshot={snapshot}
+          activeRole="officer"
+          onRoleChange={handleRoleSwitch}
+          onSnapshotUpdated={setSnapshot}
+          onOpenCaseTracker={(caseNum) => {
+            setSelectedCaseNumber(caseNum);
+            setActiveRole('citizen');
+            setActiveTab('track');
+          }}
+        />
+      </>
     );
   }
 
   if (activeRole === 'supervisor') {
     return (
-      <OfficerAndSupervisorView
-        mode="supervisor"
-        snapshot={snapshot}
-        activeRole="supervisor"
-        onRoleChange={handleRoleSwitch}
-        onSnapshotUpdated={setSnapshot}
-        onOpenCaseTracker={(caseNum) => {
-          setSelectedCaseNumber(caseNum);
-          setActiveRole('citizen');
-          setActiveTab('track');
-        }}
-      />
+      <>
+        <DataLoadAlert
+          message={dataLoadError}
+          onRetry={fetchData}
+          loading={loading}
+        />
+        <OfficerAndSupervisorView
+          mode="supervisor"
+          snapshot={snapshot}
+          activeRole="supervisor"
+          onRoleChange={handleRoleSwitch}
+          onSnapshotUpdated={setSnapshot}
+          onOpenCaseTracker={(caseNum) => {
+            setSelectedCaseNumber(caseNum);
+            setActiveRole('citizen');
+            setActiveTab('track');
+          }}
+        />
+      </>
     );
   }
 
@@ -344,14 +497,21 @@ export default function NagorikSathiApp({
     activeRole === 'auditor'
   ) {
     return (
-      <AdminAndResearchView
-        snapshot={snapshot}
-        activeSubTab="admin"
-        activeRole={activeRole}
-        onRoleChange={handleRoleSwitch}
-        onRefresh={fetchData}
-        onSnapshotUpdated={setSnapshot}
-      />
+      <>
+        <DataLoadAlert
+          message={dataLoadError}
+          onRetry={fetchData}
+          loading={loading}
+        />
+        <AdminAndResearchView
+          snapshot={snapshot}
+          activeSubTab="admin"
+          activeRole={activeRole}
+          onRoleChange={handleRoleSwitch}
+          onRefresh={fetchData}
+          onSnapshotUpdated={setSnapshot}
+        />
+      </>
     );
   }
 
@@ -391,37 +551,22 @@ export default function NagorikSathiApp({
 
       {/* Top Institutional Utility Bar (#005b32) */}
       <div className="relative z-30 bg-[#005b32] text-white text-xs border-b border-[#004425]">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-10 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="inline-block w-2 h-2 rounded-full bg-white" />
-            <span className="font-medium text-white">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 min-h-10 py-1.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="inline-block w-2 h-2 rounded-full bg-white shrink-0" />
+            <span className="font-medium text-white truncate">
               গণপ্রজাতন্ত্রী বাংলাদেশ সরকার • ঢাকা উত্তর সিটি কর্পোরেশন (DNCC) • নাগরিক সেবা বাতায়ন
             </span>
-            <span className="hidden lg:inline text-white/40">|</span>
-            <span className="hidden lg:inline text-white/90">
+            <span className="hidden lg:inline text-white/40 shrink-0">|</span>
+            <span className="hidden lg:inline text-white/90 shrink-0">
               হটলাইন: ১৬১০৬ • জরুরি সেবা: ৩৩৩ / ৯৯৯
             </span>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <label
-              htmlFor="workspace-switcher"
-              className="text-white/95 hidden sm:inline"
-            >
-              কর্মক্ষেত্র নির্বাচন (Workspace):
-            </label>
-            <select
-              id="workspace-switcher"
-              value={activeRole}
-              onChange={(e) => handleRoleSwitch(e.target.value as ActiveRole)}
-              className="bg-[#004425] text-white border border-white/30 rounded px-2.5 py-1 text-xs font-medium focus:outline-none focus:border-white"
-            >
-              <option value="citizen">১. নাগরিক পোর্টাল (Citizen Portal)</option>
-              <option value="ward_desk">২. হেল্পডেস্ক কর্মক্ষেত্র (Helpdesk)</option>
-              <option value="officer">৩. বিভাগীয় কর্মকর্তা কর্মক্ষেত্র (Officer)</option>
-              <option value="supervisor">৪. তদারকি কর্মকর্তা কর্মক্ষেত্র (Supervisor)</option>
-              <option value="admin">৫. প্রশাসনিক ব্যবস্থাপনা কর্মক্ষেত্র (Admin)</option>
-            </select>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="inline-flex items-center px-2.5 py-1 rounded bg-[#004425] border border-white/25 text-xs font-semibold text-white">
+              নাগরিক পোর্টাল (Citizen Portal)
+            </span>
           </div>
         </div>
       </div>
@@ -474,15 +619,38 @@ export default function NagorikSathiApp({
             })}
           </nav>
 
-          {/* Right Side: Single Primary Action Button ("নতুন অভিযোগ") */}
-          <div className="flex items-center gap-3 shrink-0">
+          {/* Right Side: Auth Action + Primary Action Button ("নতুন অভিযোগ") */}
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+            {authSession ? (
+              <button
+                type="button"
+                onClick={handleLogout}
+                aria-label="লগআউট করুন (Logout)"
+                title={`${authSession.nameBn} — লগআউট করুন`}
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-md border border-[#CBD5E1] bg-white hover:bg-red-50 hover:border-red-300 hover:text-red-700 text-[#1E293B] text-xs sm:text-sm font-bold transition cursor-pointer"
+              >
+                <LogOut className="w-4 h-4 shrink-0" />
+                <span>লগআউট</span>
+              </button>
+            ) : (
+              <Link
+                href="/login"
+                aria-label="প্রাতিষ্ঠানিক লগইন (Login)"
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-md border border-[#005b32]/30 bg-[#F3FAF5] hover:bg-[#005b32] text-[#005b32] hover:text-white text-xs sm:text-sm font-bold transition"
+              >
+                <LogIn className="w-4 h-4 shrink-0" />
+                <span>লগইন</span>
+              </Link>
+            )}
+
             <button
               type="button"
               onClick={() => {
                 setLinkedCaseNumber(null);
+                setSelectedComplaintCategory(null);
                 setActiveTab('intake');
               }}
-              className={`px-5 py-2.5 rounded-md text-xs sm:text-sm font-bold transition ${
+              className={`min-h-[44px] px-5 py-2.5 rounded-md text-xs sm:text-sm font-bold transition cursor-pointer ${
                 activeTab === 'intake'
                   ? 'bg-[#004425] text-white ring-2 ring-[#005b32]/30'
                   : 'bg-[#005b32] hover:bg-[#004425] text-white'
@@ -517,6 +685,11 @@ export default function NagorikSathiApp({
 
       {/* Main Content Container */}
       <main className="relative z-10 flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+        <DataLoadAlert
+          message={dataLoadError}
+          onRetry={fetchData}
+          loading={loading}
+        />
         {/* ================================================================ */}
         {/* TAB 1: CITIZEN HOMEPAGE                                          */}
         {/* ================================================================ */}
@@ -613,6 +786,7 @@ export default function NagorikSathiApp({
                         type="button"
                         onClick={() => {
                           setLinkedCaseNumber(null);
+                          setSelectedComplaintCategory(null);
                           setActiveTab('intake');
                         }}
                         className="px-4 py-2.5 rounded-lg bg-[#005b32] hover:bg-[#004D2A] text-white font-bold text-xs sm:text-sm transition-colors flex items-center gap-2 shadow-xs cursor-pointer"
@@ -659,6 +833,7 @@ export default function NagorikSathiApp({
                       type="button"
                       onClick={() => {
                         setLinkedCaseNumber(null);
+                        setSelectedComplaintCategory(null);
                         setActiveTab('intake');
                       }}
                       className="w-full py-2 px-3.5 rounded-lg bg-[#005b32] hover:bg-[#004D2A] text-white font-bold text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 shadow-xs cursor-pointer"
@@ -876,6 +1051,7 @@ export default function NagorikSathiApp({
                           type="button"
                           onClick={() => {
                             setLinkedCaseNumber(null);
+                            setSelectedComplaintCategory(cat.labelBn);
                             setActiveTab('intake');
                           }}
                           className={`group rounded-xl border py-4 px-3 flex flex-col items-center justify-center text-center gap-2.5 transition-all cursor-pointer ${cat.bgClass}`}
@@ -1241,6 +1417,7 @@ export default function NagorikSathiApp({
                         type="button"
                         onClick={() => {
                           setLinkedCaseNumber(null);
+                          setSelectedComplaintCategory(null);
                           setActiveTab('intake');
                         }}
                         className="w-full py-2 px-4 rounded border border-[#005b32] text-[#005b32] hover:bg-[#005b32] hover:text-white text-xs font-bold transition"
@@ -1286,10 +1463,12 @@ export default function NagorikSathiApp({
             snapshot={snapshot}
             activeRole="citizen"
             linkedCaseNumber={linkedCaseNumber}
+            initialCategory={selectedComplaintCategory}
             onCaseCreated={(caseNum, updatedSnapshot) => {
               setSnapshot(updatedSnapshot);
               setSelectedCaseNumber(caseNum);
               setLinkedCaseNumber(null);
+              setSelectedComplaintCategory(null);
               setActiveTab('track');
             }}
           />
@@ -1307,6 +1486,7 @@ export default function NagorikSathiApp({
             onSnapshotUpdated={setSnapshot}
             onStartLinkedCase={(closedCaseNum) => {
               setLinkedCaseNumber(closedCaseNum);
+              setSelectedComplaintCategory(null);
               setActiveTab('intake');
             }}
           />
@@ -1320,6 +1500,7 @@ export default function NagorikSathiApp({
             snapshot={snapshot}
             onFileComplaint={() => {
               setLinkedCaseNumber(null);
+              setSelectedComplaintCategory(null);
               setActiveTab('intake');
               scrollToTop();
             }}
@@ -1342,7 +1523,11 @@ export default function NagorikSathiApp({
               actions={
                 <button
                   type="button"
-                  onClick={() => setActiveTab('intake')}
+                  onClick={() => {
+                    setLinkedCaseNumber(null);
+                    setSelectedComplaintCategory(null);
+                    setActiveTab('intake');
+                  }}
                   className="px-4 py-2 rounded-md bg-[#005b32] hover:bg-[#004425] text-white text-xs font-bold"
                 >
                   নতুন অভিযোগ জমা দিন
@@ -1588,6 +1773,8 @@ export default function NagorikSathiApp({
                   <button
                     type="button"
                     onClick={() => {
+                      setLinkedCaseNumber(null);
+                      setSelectedComplaintCategory(null);
                       setActiveTab('intake');
                       scrollToTop();
                     }}
@@ -1734,17 +1921,22 @@ export default function NagorikSathiApp({
         </div>
       </footer>
 
-      {/* Floating Bottom-to-Top Button at Bottom Right (#005b32) */}
+      {/* Floating Bottom-to-Top Button at Bottom Right (#005b32): Circular icon with hover label */}
       {showScrollTop && (
-        <button
-          type="button"
-          onClick={scrollToTop}
-          aria-label="উপরে ফিরে যান"
-          title="উপরে ফিরে যান (Back to Top)"
-          className="fixed bottom-6 right-6 z-50 w-11 h-11 rounded-md bg-[#005b32] hover:bg-[#004425] text-white border border-white/30 shadow-md flex items-center justify-center transition-transform hover:-translate-y-0.5 focus:outline-none"
-        >
-          <ArrowUp className="w-5 h-5" />
-        </button>
+        <div className="group fixed bottom-22 right-6 z-40 flex items-center">
+          <span className="pointer-events-none mr-2.5 px-3 py-1.5 rounded-full bg-[#005b32] text-white text-xs font-bold shadow-md border border-white/30 whitespace-nowrap opacity-0 translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 group-focus-within:opacity-100 group-focus-within:translate-x-0 transition-all duration-200">
+            উপরে যান
+          </span>
+          <button
+            type="button"
+            onClick={scrollToTop}
+            aria-label="উপরে ফিরে যান"
+            title="উপরে ফিরে যান (Back to Top)"
+            className="w-12 h-12 rounded-full bg-[#005b32] hover:bg-[#004425] text-white border-2 border-white shadow-lg flex items-center justify-center transition-transform duration-200 hover:scale-105 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#005b32] cursor-pointer"
+          >
+            <ArrowUp className="w-5 h-5 shrink-0" />
+          </button>
+        </div>
       )}
     </div>
   );

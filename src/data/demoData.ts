@@ -1,59 +1,33 @@
-import { db } from './index.ts';
-import {
-  users,
-  roles,
-  cityCorporations,
-  wards,
-  departments,
-  assets,
-  responsibilityRules,
-  slaRules,
-  services,
-  governmentDocuments,
-  cases,
-  caseTasks,
-  caseEvents,
-  evidence,
-  routingReviews,
-  duplicateCandidates,
-  feedbackAppeals,
-  notifications,
-  auditLogs,
-  integrationLogs,
-  researchEvaluations,
-} from './schema.ts';
-import { count } from 'drizzle-orm';
+export interface DemoRecord {
+  id: number;
+  [field: string]: unknown;
+}
 
-let isSeeding = false;
+const seedNow = new Date();
+const hoursAgo = (hours: number) => new Date(seedNow.getTime() - hours * 3_600_000);
+const hoursFromNow = (hours: number) => new Date(seedNow.getTime() + hours * 3_600_000);
 
-export async function ensureSeeded() {
-  if (isSeeding) return;
-  try {
-    const existingCount = await db.select({ value: count() }).from(wards);
-    if (existingCount[0] && existingCount[0].value > 0) {
-      return;
-    }
-    isSeeding = true;
+function assignIds<T extends Record<string, unknown>>(
+  rows: readonly T[],
+  addCreatedAt = false,
+  addUpdatedAt = false
+): Array<T & { id: number; createdAt?: Date; updatedAt?: Date }> {
+  return rows.map((row, index) => ({
+    id: index + 1,
+    ...(addCreatedAt ? { createdAt: seedNow } : {}),
+    ...(addUpdatedAt ? { updatedAt: seedNow } : {}),
+    ...row,
+  }));
+}
 
-    const now = new Date();
-    const hoursAgo = (h: number) => new Date(now.getTime() - h * 3600 * 1000);
-    const hoursFromNow = (h: number) => new Date(now.getTime() + h * 3600 * 1000);
-
-    // 1. City Corporation
-    await db
-      .insert(cityCorporations)
-      .values({
+const rawCityCorporations = [{
         code: 'DNCC-PILOT',
         nameBn: 'ঢাকা উত্তর সিটি কর্পোরেশন (পাইলট গবেষণা অঞ্চল — Synthetic)',
         nameEn: 'Dhaka North City Corporation (R&D Pilot Zone — Synthetic)',
         isPilot: true,
-      })
-      .onConflictDoNothing();
+      }];
 
-    // 2. Roles (Table 15 of R&D Proposal)
-    await db
-      .insert(roles)
-      .values([
+const rawRoles = [
         {
           code: 'citizen',
           nameBn: 'নাগরিক (Citizen)',
@@ -103,13 +77,9 @@ export async function ensureSeeded() {
           allowedActions: 'Tamper-evident audit trail, state transition history ও compliance রেকর্ড যাচাই',
           restrictedActions: 'কেস কনটেন্ট বা রাউটিং সিদ্ধান্ত পরিবর্তন করা',
         },
-      ])
-      .onConflictDoNothing();
+      ];
 
-    // 3. Demo Users across all 7 RBAC roles
-    await db
-      .insert(users)
-      .values([
+const rawUsers = [
         {
           uid: 'demo-citizen-01',
           email: 'citizen.rahim@demo.nagoriksathi.gov.bd',
@@ -222,13 +192,9 @@ export async function ensureSeeded() {
           mfaEnabled: true,
           isSynthetic: true,
         },
-      ])
-      .onConflictDoNothing();
+      ];
 
-    // 4. Five Pilot Wards
-    await db
-      .insert(wards)
-      .values([
+const rawWards = [
         {
           wardId: 'WARD-01',
           cityCorpCode: 'DNCC-PILOT',
@@ -299,13 +265,9 @@ export async function ensureSeeded() {
           deskContact: '০২-৫৫০৯০০২৯ (সহায়তাকারী ডেস্ক)',
           effectiveDate: '২০২৬-০১-০১',
         },
-      ])
-      .onConflictDoNothing();
+      ];
 
-    // 5. Five Departments
-    await db
-      .insert(departments)
-      .values([
+const rawDepartments = [
         {
           deptId: 'DEPT-WASTE',
           nameBn: 'বর্জ্য ব্যবস্থাপনা বিভাগ (Waste Management)',
@@ -356,13 +318,9 @@ export async function ensureSeeded() {
           responsibleCategories: ['Other', 'Uncertain'],
           defaultSlaHours: 24,
         },
-      ])
-      .onConflictDoNothing();
+      ];
 
-    // 6. Synthetic Assets Registry (16 key infrastructure assets across the 5 wards)
-    await db
-      .insert(assets)
-      .values([
+const rawAssets = [
         {
           assetId: 'AST-WST-101',
           assetType: 'TransferStation',
@@ -459,13 +417,9 @@ export async function ensureSeeded() {
           maintenanceDepartmentId: 'DEPT-ROAD',
           status: 'Damaged',
         },
-      ])
-      .onConflictDoNothing();
+      ];
 
-    // 7. Responsibility Rules (Rules-First Architecture)
-    await db
-      .insert(responsibilityRules)
-      .values([
+const rawResponsibilityRules = [
         {
           ruleCode: 'RULE-WM-01',
           category: 'Waste',
@@ -532,13 +486,9 @@ export async function ensureSeeded() {
           descriptionBn:
             'বর্জ্য জমে ড্রেন বন্ধ ও রাস্তা ক্ষতিগ্রস্ত হলে একক Parent Case-এর অধীনে ক্রমানুসারে বর্জ্য → ড্রেনেজ → সড়ক বিভাগের নির্ভরশীল Sub-task পরিচালিত হবে।',
         },
-      ])
-      .onConflictDoNothing();
+      ];
 
-    // 8. SLA Rules
-    await db
-      .insert(slaRules)
-      .values([
+const rawSlaRules = [
         { departmentId: 'DEPT-WASTE', category: 'Waste', severity: 'High', slaHours: 12, warningThresholdHours: 8, escalationThresholdHours: 12 },
         { departmentId: 'DEPT-WASTE', category: 'Waste', severity: 'Medium', slaHours: 24, warningThresholdHours: 18, escalationThresholdHours: 24 },
         { departmentId: 'DEPT-DRAIN', category: 'Drainage', severity: 'High', slaHours: 24, warningThresholdHours: 18, escalationThresholdHours: 24 },
@@ -546,13 +496,9 @@ export async function ensureSeeded() {
         { departmentId: 'DEPT-LIGHT', category: 'Streetlight', severity: 'Medium', slaHours: 36, warningThresholdHours: 24, escalationThresholdHours: 36 },
         { departmentId: 'DEPT-ROAD', category: 'Road', severity: 'High', slaHours: 48, warningThresholdHours: 36, escalationThresholdHours: 48 },
         { departmentId: 'DEPT-ROAD', category: 'Road', severity: 'Medium', slaHours: 72, warningThresholdHours: 54, escalationThresholdHours: 72 },
-      ])
-      .onConflictDoNothing();
+      ];
 
-    // 9. Verified Demo Government Services (Level 1: Discover — 10 synthetic verified records)
-    await db
-      .insert(services)
-      .values([
+const rawServices = [
         {
           serviceId: 'SRV-01',
           titleBn: 'গৃহস্থালি ও মহল্লা বর্জ্য অপসারণ সমন্বয় সেবা',
@@ -689,13 +635,9 @@ export async function ensureSeeded() {
           lastVerifiedDate: '২০২৬-১০-২৮',
           integrationLevel: 'Level 1: Discover (Synthetic Pilot)',
         },
-      ])
-      .onConflictDoNothing();
+      ];
 
-    // 10. Approved Government Documents for RAG Assistant
-    await db
-      .insert(governmentDocuments)
-      .values([
+const rawGovernmentDocuments = [
         {
           docId: 'DOC-WASTE-2026',
           titleBn: 'সিটি কর্পোরেশন কঠিন বর্জ্য ব্যবস্থাপনা ও ওয়ার্ড সংগ্রহ নির্দেশিকা ২০২৬',
@@ -792,13 +734,9 @@ export async function ensureSeeded() {
           lastVerifiedDate: '২০২৩-১২-১০',
           isStale: true,
         },
-      ])
-      .onConflictDoNothing();
+      ];
 
-    // 11. Core Parent Cases (Representing all R&D states and multi-department orchestration)
-    await db
-      .insert(cases)
-      .values([
+const rawCases = [
         {
           caseNumber: 'NS-2026-1001',
           title: 'কাজীপাড়া মসজিদ গলিতে ময়লা জমে ড্রেন বন্ধ ও রাস্তা ক্ষতিগ্রস্ত',
@@ -1061,13 +999,9 @@ export async function ensureSeeded() {
           createdAt: hoursAgo(14),
           updatedAt: hoursAgo(10),
         },
-      ])
-      .onConflictDoNothing();
+      ];
 
-    // 12. Department Sub-Tasks (Demonstrating Parent Case -> Sequential Sub-Task Orchestration & Blocker)
-    await db
-      .insert(caseTasks)
-      .values([
+const rawCaseTasks = [
         {
           taskNumber: 'TSK-1001-1',
           caseNumber: 'NS-2026-1001',
@@ -1177,13 +1111,9 @@ export async function ensureSeeded() {
           slaHours: 36,
           dueAt: hoursFromNow(22),
         },
-      ])
-      .onConflictDoNothing();
+      ];
 
-    // 13. Append-Only Tamper-Evident Case Events
-    await db
-      .insert(caseEvents)
-      .values([
+const rawCaseEvents = [
         {
           caseNumber: 'NS-2026-1001',
           taskNumber: null,
@@ -1264,13 +1194,9 @@ export async function ensureSeeded() {
           tamperHash: 'sha256:2c624232cdd221771294dfbb310aca000a0df6ac8b66b696d90ef06fdefb6406',
           createdAt: hoursAgo(3),
         },
-      ])
-      .onConflictDoNothing();
+      ];
 
-    // 14. Evidence Records
-    await db
-      .insert(evidence)
-      .values([
+const rawEvidence = [
         {
           evidenceCode: 'EVD-1001-1',
           caseNumber: 'NS-2026-1001',
@@ -1350,13 +1276,9 @@ export async function ensureSeeded() {
           verifiedByName: 'ড. মাহমুদুল হক (সুপারভাইজার)',
           verificationCommentBn: 'প্রমাণ সম্পূর্ণ ও নাগরিক সন্তুষ্টি নিশ্চিত হওয়ায় চূড়ান্ত অনুমোদন প্রদান করা হলো।',
         },
-      ])
-      .onConflictDoNothing();
+      ];
 
-    // 15. Routing Reviews (Human-in-the-Loop log)
-    await db
-      .insert(routingReviews)
-      .values([
+const rawRoutingReviews = [
         {
           caseNumber: 'NS-2026-1001',
           aiCategory: 'Drainage',
@@ -1379,13 +1301,9 @@ export async function ensureSeeded() {
           reviewDecision: 'Pending',
           finalDeptId: 'DEPT-DRAIN',
         },
-      ])
-      .onConflictDoNothing();
+      ];
 
-    // 16. Duplicate Candidates
-    await db
-      .insert(duplicateCandidates)
-      .values([
+const rawDuplicateCandidates = [
         {
           primaryCaseNumber: 'NS-2026-1001',
           candidateCaseNumber: 'NS-2026-1006',
@@ -1396,13 +1314,9 @@ export async function ensureSeeded() {
             'একই ওয়ার্ড (WARD-03), একই অ্যাসেট (AST-DRN-201: কাজীপাড়া মসজিদ রোড স্টর্ম ড্রেন), মাত্র ৩৫ মিটার দূরত্ব এবং ৮৯% টেক্সট ও জিওস্পেশিয়াল সাদৃশ্য। স্বয়ংক্রিয় মার্জ না করে কর্মকর্তার অনুমোদনের জন্য রাখা হয়েছে।',
           reviewStatus: 'Candidate',
         },
-      ])
-      .onConflictDoNothing();
+      ];
 
-    // 17. Citizen Feedback & Reopen Requests
-    await db
-      .insert(feedbackAppeals)
-      .values([
+const rawFeedbackAppeals = [
         {
           caseNumber: 'NS-2026-1003',
           citizenUid: 'demo-citizen-01',
@@ -1425,13 +1339,9 @@ export async function ensureSeeded() {
           supervisorResponseBn: 'নাগরিকের সন্তুষ্টি ও যাচাইকৃত প্রমাণের ভিত্তিতে কেস চূড়ান্তভাবে বন্ধ (Closed) করা হলো।',
           reviewedByName: 'ড. মাহমুদুল হক (সুপারভাইজার)',
         },
-      ])
-      .onConflictDoNothing();
+      ];
 
-    // 18. Notifications
-    await db
-      .insert(notifications)
-      .values([
+const rawNotifications = [
         {
           recipientRole: 'citizen',
           recipientUid: 'demo-citizen-01',
@@ -1461,13 +1371,9 @@ export async function ensureSeeded() {
           messageBn: 'রূপনগর স্কুলের সামনের অবশিষ্ট বর্জ্য অপসারণ করে নতুন বিফোর/আফটার ছবি জমা দেওয়ার জন্য নির্দেশ দেওয়া হলো।',
           channel: 'Officer Console + SMS',
         },
-      ])
-      .onConflictDoNothing();
+      ];
 
-    // 19. Integration Adapters Status (Section 4 & 22)
-    await db
-      .insert(integrationLogs)
-      .values([
+const rawIntegrationLogs = [
         {
           adapterName: 'GovernmentServiceAdapter (জাতীয় তথ্য বাতায়ন / myGov Catalog)',
           integrationLevel: 'Level 1: Discover (Active)',
@@ -1500,13 +1406,9 @@ export async function ensureSeeded() {
           idempotencyEnabled: true,
           notesBn: 'R&D নীতিমালা অনুযায়ী সরকারি প্রোডাকশন সিস্টেমে সরাসরি Write Action বন্ধ রাখা হয়েছে।',
         },
-      ])
-      .onConflictDoNothing();
+      ];
 
-    // 20. Audit Logs
-    await db
-      .insert(auditLogs)
-      .values([
+const rawAuditLogs = [
         {
           actorUid: 'demo-supervisor-01',
           actorName: 'ড. মাহমুদুল হক',
@@ -1529,13 +1431,9 @@ export async function ensureSeeded() {
           ipHash: 'sha256:bd-cit-net-204',
           tamperDigest: 'digest:7c42e19a8831d',
         },
-      ])
-      .onConflictDoNothing();
+      ];
 
-    // 21. Research Evaluations (Table 5 & Table 14 of R&D Proposal: E1 to E5)
-    await db
-      .insert(researchEvaluations)
-      .values([
+const rawResearchEvaluations = [
         {
           experimentCode: 'E1_ROUTING',
           researchQuestion: 'RQ1: rules-first routing ও ML ranking মিলিয়ে ব্যাখ্যাযোগ্য বিভাগ-সুপারিশ কতটা নির্ভুল, এবং ভুল routing কতটা কমানো যায়?',
@@ -1609,11 +1507,28 @@ export async function ensureSeeded() {
             assistanceNeededRate: '21.6% (প্রবীণ ও স্বল্প ডিজিটাল দক্ষতার ব্যবহারকারী)',
           },
         },
-      ])
-      .onConflictDoNothing();
-  } catch (err) {
-    console.error('Error seeding database:', err);
-  } finally {
-    isSeeding = false;
-  }
-}
+      ];
+
+export const demoData = {
+  cityCorporations: assignIds(rawCityCorporations, true),
+  roles: assignIds(rawRoles),
+  users: assignIds(rawUsers, true),
+  wards: assignIds(rawWards),
+  departments: assignIds(rawDepartments),
+  assets: assignIds(rawAssets),
+  responsibilityRules: assignIds(rawResponsibilityRules),
+  slaRules: assignIds(rawSlaRules),
+  services: assignIds(rawServices),
+  governmentDocuments: assignIds(rawGovernmentDocuments),
+  cases: assignIds(rawCases, true, true),
+  caseTasks: assignIds(rawCaseTasks, true, true),
+  caseEvents: assignIds(rawCaseEvents, true),
+  evidence: assignIds(rawEvidence, true),
+  routingReviews: assignIds(rawRoutingReviews, true),
+  duplicateCandidates: assignIds(rawDuplicateCandidates, true),
+  feedbackAppeals: assignIds(rawFeedbackAppeals, true),
+  notifications: assignIds(rawNotifications, true),
+  integrationLogs: assignIds(rawIntegrationLogs, true),
+  auditLogs: assignIds(rawAuditLogs, true),
+  researchEvaluations: assignIds(rawResearchEvaluations, false, true),
+};

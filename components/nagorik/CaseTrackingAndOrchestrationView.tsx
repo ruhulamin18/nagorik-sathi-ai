@@ -189,7 +189,7 @@ export default function CaseTrackingAndOrchestrationView({
           action: 'CITIZEN_FEEDBACK',
           payload: {
             caseNumber: activeCase.caseNumber,
-            citizenUid: 'demo-citizen-01',
+            citizenUid: activeCase.citizenUid,
             citizenName: activeCase.citizenName || 'আব্দুর রহিম',
             requestType: isSatisfied ? 'Feedback' : 'ReopenRequest',
             isResolvedSatisfaction: isSatisfied,

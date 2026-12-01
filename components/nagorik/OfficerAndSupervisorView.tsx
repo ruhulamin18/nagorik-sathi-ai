@@ -48,30 +48,21 @@ export default function OfficerAndSupervisorView({
   const [globalSearch, setGlobalSearch] = useState('');
 
   // Officer State
-  const [selectedDeptId, setSelectedDeptId] = useState('DEPT-DRAIN');
-  const [selectedTaskNum, setSelectedTaskNum] = useState<string>('TSK-1001-2');
+  const [selectedDeptId, setSelectedDeptId] = useState('ALL');
+  const [selectedTaskNumState, setSelectedTaskNum] = useState('');
   const [newTaskStatus, setNewTaskStatus] = useState('Resolution submitted');
-  const [officerComment, setOfficerComment] = useState(
-    'ড্রেন লাইন পরিষ্কার করা হয়েছে এবং জমে থাকা পানি নিষ্কাশন সম্পন্ন হয়েছে।'
-  );
-  const [beforeImg, setBeforeImg] = useState(
-    'https://picsum.photos/seed/drain-before-1001/600/400'
-  );
-  const [afterImg, setAfterImg] = useState(
-    'https://picsum.photos/seed/drain-after-1001/600/400'
-  );
-  const [evidenceNote, setEvidenceNote] = useState(
-    'কাজীপাড়া মেইন রোড কালভার্ট পরিষ্কার করার আগের ও পরের আলোকচিত্র।'
-  );
+  const [officerComment, setOfficerComment] = useState('');
+  const [beforeImg, setBeforeImg] = useState('');
+  const [afterImg, setAfterImg] = useState('');
+  const [evidenceNote, setEvidenceNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [actionBanner, setActionBanner] = useState<string | null>(null);
+  const [actionFailed, setActionFailed] = useState(false);
 
   // Supervisor State
-  const [supCaseNum, setSupCaseNum] = useState('NS-2026-1001');
-  const [supActionNote, setSupActionNote] = useState(
-    'তদারকি কর্মকর্তা কর্তৃক সরেজমিন ও প্রমাণ যাচাইপূর্বক অনুমোদিত।'
-  );
-  const [overrideDeptId, setOverrideDeptId] = useState('DEPT-DRAIN');
+  const [supCaseNumState, setSupCaseNum] = useState('');
+  const [supActionNote, setSupActionNote] = useState('');
+  const [overrideDeptIdState, setOverrideDeptId] = useState('');
   const [confirmAction, setConfirmAction] = useState<{
     subAction: string;
     titleBn: string;
@@ -82,6 +73,16 @@ export default function OfficerAndSupervisorView({
   const cases = snapshot.cases || [];
   const departments = snapshot.departments || [];
   const evidenceList = snapshot.evidence || [];
+  const supCaseNum = cases.some(
+    (item: any) => item.caseNumber === supCaseNumState
+  )
+    ? supCaseNumState
+    : cases[0]?.caseNumber || '';
+  const overrideDeptId = departments.some(
+    (item: any) => item.deptId === overrideDeptIdState
+  )
+    ? overrideDeptIdState
+    : departments[0]?.deptId || '';
 
   const deptTasks = tasks.filter(
     (t: any) =>
@@ -92,27 +93,55 @@ export default function OfficerAndSupervisorView({
         t.titleBn?.toLowerCase().includes(globalSearch.toLowerCase()))
   );
 
+  const selectedTaskNum = deptTasks.some(
+    (task: any) => task.taskNumber === selectedTaskNumState
+  )
+    ? selectedTaskNumState
+    : deptTasks[0]?.taskNumber || '';
+
   const deptCases = cases.filter(
     (c: any) =>
       selectedDeptId === 'ALL' ||
       c.primaryDepartmentId === selectedDeptId ||
-      (c.supportingDepartmentIds || []).includes(selectedDeptId)
+      tasks.some(
+        (task: any) =>
+          task.caseNumber === c.caseNumber &&
+          task.departmentId === selectedDeptId
+      )
   );
 
-  const blockedTasks = tasks.filter(
-    (t: any) => t.status === 'Blocked' || t.dependsOnTaskNumber
-  );
+  const blockedTasks = tasks.filter((t: any) => t.status === 'Blocked');
 
   const selectedTask =
-    tasks.find((t: any) => t.taskNumber === selectedTaskNum) ||
-    deptTasks[0] ||
-    tasks[0];
+    deptTasks.find((t: any) => t.taskNumber === selectedTaskNum) ||
+    deptTasks[0];
 
   const handleUpdateSubtask = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedTask) return;
+    const assignedOfficer = snapshot.users.find(
+      (user: any) =>
+        user.role === 'officer' &&
+        user.departmentId === selectedTask.departmentId &&
+        user.isActive !== false
+    );
+    const actorUid = selectedTask.assignedOfficerUid || assignedOfficer?.uid;
+    if (!actorUid) {
+      setActionFailed(true);
+      setActionBanner('এই বিভাগের জন্য কোনো সক্রিয় কর্মকর্তা অ্যাকাউন্ট পাওয়া যায়নি।');
+      return;
+    }
+    if (
+      newTaskStatus === 'Resolution submitted' &&
+      (!beforeImg.trim() || !afterImg.trim())
+    ) {
+      setActionFailed(true);
+      setActionBanner('সমাধান জমা দিতে Before এবং After ছবির URL দিন।');
+      return;
+    }
     setSubmitting(true);
     setActionBanner(null);
+    setActionFailed(false);
     try {
       const res = await fetch('/api/platform', {
         method: 'POST',
@@ -122,58 +151,105 @@ export default function OfficerAndSupervisorView({
           payload: {
             taskNumber: selectedTask.taskNumber,
             caseNumber: selectedTask.caseNumber,
-            status: newTaskStatus,
-            officerComment,
+            newStatus: newTaskStatus,
+            actorUid,
             actorName:
-              selectedTask.assignedOfficerName || 'প্রকৌ. তরিকুল ইসলাম',
-            beforeImageUrl: beforeImg,
-            afterImageUrl: afterImg,
-            evidenceNote,
+              selectedTask.assignedOfficerName ||
+              assignedOfficer?.nameBn ||
+              assignedOfficer?.name ||
+              '',
+            actorRole: 'officer',
+            departmentId: selectedTask.departmentId,
+            commentBn: officerComment,
+            withEvidence: newTaskStatus === 'Resolution submitted',
+            beforeImageLabel: beforeImg,
+            afterImageLabel: afterImg,
+            workReportBn: evidenceNote || officerComment,
           },
         }),
       });
       const data = await res.json();
-      if (data.snapshot) {
-        onSnapshotUpdated(data.snapshot);
-        setActionBanner(
-          `উপ-কাজ ${selectedTask.taskNumber} সফলভাবে হালনাগাদ করা হয়েছে এবং সমাধানের প্রমাণ সংরক্ষিত হয়েছে।`
-        );
+      if (!res.ok) {
+        throw new Error(data.error || 'উপ-কাজ হালনাগাদ করা যায়নি।');
       }
+      onSnapshotUpdated(data.snapshot);
+      setActionBanner(
+        `উপ-কাজ ${selectedTask.taskNumber} সফলভাবে হালনাগাদ করা হয়েছে।`
+      );
     } catch (err) {
       console.error(err);
+      setActionFailed(true);
+      setActionBanner(
+        err instanceof Error ? err.message : 'উপ-কাজ হালনাগাদ করা যায়নি।'
+      );
     } finally {
       setSubmitting(false);
     }
   };
 
   const executeSupAction = async (subAction: string) => {
+    const supervisor = snapshot.users.find(
+      (user: any) => user.role === 'supervisor' && user.isActive !== false
+    );
+    if (!supervisor?.uid) {
+      setActionFailed(true);
+      setActionBanner('কোনো সক্রিয় সুপারভাইজার অ্যাকাউন্ট পাওয়া যায়নি।');
+      setConfirmAction(null);
+      return;
+    }
+    const actionType =
+      subAction === 'APPROVE_RESOLUTION' ? 'VERIFY_EVIDENCE' : subAction;
+    const pendingEvidence = evidenceList.find(
+      (item: any) =>
+        item.caseNumber === supCaseNum &&
+        item.verificationStatus === 'Pending'
+    );
+    if (actionType === 'VERIFY_EVIDENCE' && !pendingEvidence) {
+      setActionFailed(true);
+      setActionBanner('এই অভিযোগে যাচাইয়ের জন্য কোনো অপেক্ষমাণ প্রমাণ নেই।');
+      setConfirmAction(null);
+      return;
+    }
     setSubmitting(true);
     setActionBanner(null);
+    setActionFailed(false);
     setConfirmAction(null);
     try {
+      if (!supActionNote.trim()) {
+        throw new Error('সিদ্ধান্তের কারণ লিখুন।');
+      }
       const res = await fetch('/api/platform', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'SUPERVISOR_ACTION',
           payload: {
-            subAction,
+            actionType,
             caseNumber: supCaseNum,
-            supervisorName: 'প্রকৌ. মাহবুবুর রহমান (তদারকি কর্মকর্তা)',
-            note: supActionNote,
+            actorUid: supervisor.uid,
+            actorName: supervisor.nameBn || supervisor.name,
+            reasonBn: supActionNote,
             newDepartmentId: overrideDeptId,
+            evidenceCode: pendingEvidence?.evidenceCode,
           },
         }),
       });
       const data = await res.json();
-      if (data.snapshot) {
-        onSnapshotUpdated(data.snapshot);
-        setActionBanner(
-          `তদারকি নির্দেশনা (${subAction}) ফাইল #${supCaseNum}-এ সফলভাবে কার্যকর হয়েছে।`
-        );
+      if (!res.ok) {
+        throw new Error(data.error || 'তদারকি নির্দেশনা কার্যকর করা যায়নি।');
       }
+      onSnapshotUpdated(data.snapshot);
+      setActionBanner(
+        actionType === 'VERIFY_EVIDENCE' && !data.result?.resolutionComplete
+          ? `প্রমাণ যাচাই করা হয়েছে। ফাইল #${supCaseNum}-এর বাকি প্রমাণগুলো যাচাই হলে কেসটি সমাধান হিসেবে চিহ্নিত হবে।`
+          : `তদারকি নির্দেশনা (${actionType}) ফাইল #${supCaseNum}-এ সফলভাবে কার্যকর হয়েছে।`
+      );
     } catch (err) {
       console.error(err);
+      setActionFailed(true);
+      setActionBanner(
+        err instanceof Error ? err.message : 'তদারকি নির্দেশনা কার্যকর করা যায়নি।'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -265,7 +341,11 @@ export default function OfficerAndSupervisorView({
         </div>
 
         {actionBanner && (
-          <div className="mb-5 p-3.5 rounded-lg bg-[#15803D]/10 border border-[#15803D]/30 text-xs font-bold text-[#15803D] flex items-center justify-between">
+          <div className={`mb-5 p-3.5 rounded-lg border text-xs font-bold flex items-center justify-between ${
+            actionFailed
+              ? 'bg-[#B91C1C]/10 border-[#B91C1C]/30 text-[#B91C1C]'
+              : 'bg-[#15803D]/10 border-[#15803D]/30 text-[#15803D]'
+          }`}>
             <div className="flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>{actionBanner}</span>
@@ -393,10 +473,10 @@ export default function OfficerAndSupervisorView({
                           {t.assignedOfficerName}
                         </td>
                         <td className="py-3.5 px-4">
-                          {t.dependsOnTaskNumber ? (
+                          {t.predecessorTaskNumber ? (
                             <span className="inline-flex items-center gap-1 text-[#B45309] font-mono">
                               <Lock className="w-3 h-3" />
-                              <span>{t.dependsOnTaskNumber}-এর পর</span>
+                              <span>{t.predecessorTaskNumber}-এর পর</span>
                             </span>
                           ) : (
                             <span className="text-[#64748B]">স্বতন্ত্র (ধাপ ১)</span>
@@ -481,7 +561,7 @@ export default function OfficerAndSupervisorView({
                           ধাপ {t.sequenceOrder}: {t.titleBn}
                         </td>
                         <td className="py-3.5 px-4 font-mono text-[#B45309]">
-                          {t.dependsOnTaskNumber || 'প্রযোজ্য নয়'}
+                          {t.predecessorTaskNumber || 'প্রযোজ্য নয়'}
                         </td>
                         <td className="py-3.5 px-4 font-mono text-[#1E293B]">
                           {t.slaHours} ঘণ্টা
@@ -555,7 +635,17 @@ export default function OfficerAndSupervisorView({
                           {c.primaryDepartmentId}
                         </td>
                         <td className="py-3.5 px-4 font-mono text-[#64748B]">
-                          {(c.supportingDepartmentIds || []).join(', ') ||
+                          {[
+                            ...new Set(
+                              tasks
+                                .filter(
+                                  (task: any) =>
+                                    task.caseNumber === c.caseNumber &&
+                                    task.departmentId !== c.primaryDepartmentId
+                                )
+                                .map((task: any) => task.departmentId)
+                            ),
+                          ].join(', ') ||
                             'একক দপ্তর'}
                         </td>
                         <td className="py-3.5 px-4">
@@ -605,7 +695,7 @@ export default function OfficerAndSupervisorView({
                     onChange={(e) => setSelectedTaskNum(e.target.value)}
                     className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-md text-xs font-bold text-[#1E293B]"
                   >
-                    {tasks.map((t: any, idx: number) => (
+                    {deptTasks.map((t: any, idx: number) => (
                       <option key={`${t.taskNumber || t.id || 'task-opt'}-${idx}`} value={t.taskNumber}>
                         {t.taskNumber} ({t.caseNumber}) — {t.titleBn}
                       </option>
@@ -626,7 +716,6 @@ export default function OfficerAndSupervisorView({
                     <option value="Resolution submitted">
                       সমাধান জমা হয়েছে (Resolution submitted)
                     </option>
-                    <option value="Completed">সম্পন্ন হয়েছে (Completed)</option>
                   </select>
                 </div>
               </div>
@@ -796,7 +885,11 @@ export default function OfficerAndSupervisorView({
       />
 
       {actionBanner && (
-        <div className="mb-5 p-3.5 rounded-lg bg-[#15803D]/10 border border-[#15803D]/30 text-xs font-bold text-[#15803D] flex items-center justify-between">
+        <div className={`mb-5 p-3.5 rounded-lg border text-xs font-bold flex items-center justify-between ${
+          actionFailed
+            ? 'bg-[#B91C1C]/10 border-[#B91C1C]/30 text-[#B91C1C]'
+            : 'bg-[#15803D]/10 border-[#15803D]/30 text-[#15803D]'
+        }`}>
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>{actionBanner}</span>
@@ -1035,7 +1128,17 @@ export default function OfficerAndSupervisorView({
                         </div>
                         <div className="text-[#64748B]">
                           সহযোগী:{' '}
-                          {(c.supportingDepartmentIds || []).join(', ') ||
+                          {[
+                            ...new Set(
+                              tasks
+                                .filter(
+                                  (task: any) =>
+                                    task.caseNumber === c.caseNumber &&
+                                    task.departmentId !== c.primaryDepartmentId
+                                )
+                                .map((task: any) => task.departmentId)
+                            ),
+                          ].join(', ') ||
                             'নেই'}
                         </div>
                       </td>

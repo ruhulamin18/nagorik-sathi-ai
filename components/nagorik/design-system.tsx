@@ -19,6 +19,7 @@ import {
   Building2,
 } from 'lucide-react';
 import type { ActiveRole } from './types';
+import { clearAuthSession } from '@/lib/auth';
 
 /**
  * Dynamic Image URL Resolver & Live File Watcher Hook
@@ -529,8 +530,8 @@ export function InstitutionalAppShell({
             )}
           </div>
 
-          <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-white/25">
-            <div className="w-7 h-7 rounded-full bg-[#004425] border border-white/30 flex items-center justify-center text-xs font-bold">
+          <div className="flex items-center gap-2 pl-2 border-l border-white/25">
+            <div className="hidden sm:flex w-7 h-7 rounded-full bg-[#004425] border border-white/30 items-center justify-center text-xs font-bold">
               <User className="w-3.5 h-3.5" />
             </div>
             <div className="text-left hidden lg:block">
@@ -543,11 +544,19 @@ export function InstitutionalAppShell({
             </div>
             <button
               type="button"
-              onClick={() => onRoleChange('citizen')}
-              title="নাগরিক পোর্টালে ফিরে যান (প্রস্থান)"
-              className="p-1.5 rounded bg-[#004425] hover:bg-[#B91C1C] text-white border border-white/20 transition"
+              onClick={() => {
+                clearAuthSession();
+                onRoleChange('citizen');
+                if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+                  window.location.href = '/';
+                }
+              }}
+              aria-label="লগআউট করুন (Logout)"
+              title="লগআউট করুন ও নাগরিক পোর্টালে ফিরুন"
+              className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 py-1.5 rounded bg-[#004425] hover:bg-[#B91C1C] text-white border border-white/20 text-xs font-semibold transition cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">লগআউট</span>
             </button>
           </div>
         </div>

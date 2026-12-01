@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import localFont from 'next/font/local';
 import './globals.css';
+import FloatingControls from '@/components/nagorik/FloatingControls';
 
 const notoBengali = localFont({
   src: [
@@ -43,12 +44,19 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="bn" className={notoBengali.variable}>
+    <html
+      lang="bn"
+      className={notoBengali.variable}
+      suppressHydrationWarning
+    >
       <body
         suppressHydrationWarning
         className="min-h-screen bg-[#F8FAFC] text-[#1E293B] antialiased selection:bg-[#005b32] selection:text-white"
       >
-        {children}
+        <div id="app-content-root" className="min-h-screen">
+          {children}
+        </div>
+        <FloatingControls />
       </body>
     </html>
   );
