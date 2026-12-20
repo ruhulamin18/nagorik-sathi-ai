@@ -12,6 +12,8 @@ import {
   Settings,
   CheckCircle2,
   Plus,
+  FlaskConical,
+  AlertTriangle,
 } from 'lucide-react';
 import type { PlatformSnapshot, ActiveRole } from './types';
 import {
@@ -32,12 +34,15 @@ interface Props {
 
 export default function AdminAndResearchView({
   snapshot,
+  activeSubTab,
   activeRole,
   onRoleChange,
   onRefresh,
   onSnapshotUpdated,
 }: Props) {
-  const [adminMenu, setAdminMenu] = useState<string>('dashboard');
+  const [adminMenu, setAdminMenu] = useState<string>(
+    activeSubTab === 'research' ? 'research_eval' : 'dashboard'
+  );
   const [globalSearch, setGlobalSearch] = useState('');
 
   // Admin Rule Creation Form State
@@ -63,6 +68,8 @@ export default function AdminAndResearchView({
   const slaRules = snapshot.slaRules || [];
   const auditLogs = snapshot.auditLogs || [];
   const integrationLogs = snapshot.integrationLogs || [];
+  const researchEvaluations = snapshot.researchEvaluations || [];
+  const duplicateCandidates = snapshot.duplicateCandidates || [];
   const primaryDeptId = departments.some(
     (department: any) => department.deptId === primaryDeptIdState
   )
@@ -82,6 +89,13 @@ export default function AdminAndResearchView({
       labelBn: 'প্রশাসনিক ড্যাশবোর্ড',
       groupBn: 'সিস্টেম তদারকি',
       icon: LayoutDashboard,
+    },
+    {
+      id: 'research_eval',
+      labelBn: 'গবেষণা ও মূল্যায়ন (RQ1–RQ6)',
+      groupBn: 'সিস্টেম তদারকি',
+      icon: FlaskConical,
+      badgeCount: researchEvaluations.length,
     },
     {
       id: 'users_roles',
@@ -781,6 +795,151 @@ export default function AdminAndResearchView({
         </div>
       )}
 
+      {/* 6b. Research & Evaluation Portal (RQ1-RQ6) */}
+      {adminMenu === 'research_eval' && (() => {
+        const totalCasesCount = cases.length;
+        const resolvedOrClosedCount = cases.filter((c: any) =>
+          ['Resolved', 'Closed'].includes(c.status)
+        ).length;
+        const resolutionRate = totalCasesCount > 0
+          ? Math.round((resolvedOrClosedCount / totalCasesCount) * 100)
+          : 0;
+        const multiDeptCount = cases.filter((c: any) => {
+          const depts = new Set(
+            caseTasks
+              .filter((t: any) => t.caseNumber === c.caseNumber)
+              .map((t: any) => t.departmentId)
+          );
+          return depts.size > 1;
+        }).length;
+        const pendingDupCount = duplicateCandidates.filter(
+          (d: any) => d.reviewStatus === 'Candidate'
+        ).length;
+        const reopenedCount = cases.filter(
+          (c: any) => c.status === 'Reopened'
+        ).length;
+
+        return (
+          <div className="space-y-6">
+            <PageHeader
+              breadcrumbs={[
+                'প্রশাসনিক ব্যবস্থাপনা কর্মক্ষেত্র',
+                'গবেষণা ও মূল্যায়ন (RQ1–RQ6)',
+              ]}
+              titleBn="গবেষণা ও মূল্যায়ন ড্যাশবোর্ড (E1–E5)"
+              descriptionBn="R&D গবেষণা প্রশ্ন (RQ1–RQ6) অনুসারে বেসলাইন বনাম প্রস্তাবিত পদ্ধতির তুলনামূলক মূল্যায়ন এবং সিস্টেম মেট্রিক্স।"
+            />
+
+            <div className="flex items-start gap-3 p-4 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-xs">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+              <div>
+                <div className="font-bold">
+                  প্রোটোটাইপ / সিন্থেটিক ডেটা সতর্কতা (R&D §5.4)
+                </div>
+                <p className="mt-0.5 leading-relaxed text-amber-800">
+                  নিচের E1–E5 পরীক্ষণের ফলাফলগুলো প্রোটোটাইপ ও সিন্থেটিক ডেটাসেটের ভিত্তিতে প্রদর্শিত। প্রকৃত সরকারি ডেপ্লয়মেন্টের পূর্বে বাস্তব ফিল্ড ডেটা ও অনুমোদিত গ্রুপ-স্প্লিট ভ্যালিডেশন প্রয়োজন।
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <StatCard
+                labelBn="মোট অভিযোগ ও নিষ্পত্তি হার"
+                value={`${totalCasesCount} টি (${resolutionRate}%)`}
+                subtextBn={`${resolvedOrClosedCount} টি সমাধান/বন্ধ হয়েছে`}
+                accentColor="#005b32"
+              />
+              <StatCard
+                labelBn="বহু-বিভাগীয় সমন্বয় ফাইল"
+                value={`${multiDeptCount} টি`}
+                subtextBn="একাধিক দপ্তরের Sub-task যুক্ত"
+                accentColor="#0284C7"
+              />
+              <StatCard
+                labelBn="অপেক্ষমাণ ডুপ্লিকেট প্রার্থী"
+                value={`${pendingDupCount} টি`}
+                subtextBn="মানবিক যাচাইয়ের জন্য (Auto-merge বন্ধ)"
+                accentColor="#B45309"
+              />
+              <StatCard
+                labelBn="পুনরায় চালু (Reopened)"
+                value={`${reopenedCount} টি`}
+                subtextBn="নাগরিকের আপত্তির প্রেক্ষিতে"
+                accentColor="#B91C1C"
+              />
+            </div>
+
+            <div className="space-y-4">
+              {researchEvaluations.map((ev: any, idx: number) => {
+                const metrics = ev.metricsJson || {};
+                const metricEntries = Object.entries(metrics);
+                return (
+                  <div
+                    key={ev.experimentCode || ev.id || idx}
+                    className="bg-white border border-slate-200 rounded-lg overflow-hidden"
+                  >
+                    <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <span className="px-2 py-0.5 rounded bg-[#005b32] text-white font-mono text-[11px] font-bold">
+                          {ev.experimentCode}
+                        </span>
+                        <h3 className="text-sm font-bold text-slate-900">
+                          {ev.titleBn}
+                        </h3>
+                      </div>
+                      <span className="text-xs font-mono font-semibold text-slate-600 tabular-nums">
+                        স্যাম্পল সাইজ: n = {ev.sampleSize}
+                      </span>
+                    </div>
+                    <div className="p-5 space-y-4">
+                      <p className="text-xs text-slate-700 leading-relaxed">
+                        <span className="font-bold text-slate-900">গবেষণা প্রশ্ন:</span>{' '}
+                        {ev.researchQuestion}
+                      </p>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                        <div className="p-3 rounded-md border border-slate-200 bg-slate-50">
+                          <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">
+                            বেসলাইন পদ্ধতি (Baseline)
+                          </div>
+                          <div className="mt-1 text-slate-800">
+                            {ev.baselineMethodBn}
+                          </div>
+                        </div>
+                        <div className="p-3 rounded-md border border-emerald-200 bg-emerald-50/50">
+                          <div className="text-[11px] font-bold text-[#005b32] uppercase tracking-wide">
+                            প্রস্তাবিত পদ্ধতি (Proposed)
+                          </div>
+                          <div className="mt-1 text-slate-900 font-medium">
+                            {ev.proposedMethodBn}
+                          </div>
+                        </div>
+                      </div>
+                      {metricEntries.length > 0 && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                          {metricEntries.map(([key, val]) => (
+                            <div
+                              key={key}
+                              className="p-2.5 rounded border border-slate-200 bg-white"
+                            >
+                              <div className="text-[10px] font-mono text-slate-500 truncate" title={key}>
+                                {key}
+                              </div>
+                              <div className="text-xs font-bold text-slate-900 mt-0.5 tabular-nums">
+                                {String(val)}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
+
       {/* 7. Integration Monitoring, Audit Logs & System Settings */}
       {adminMenu === 'audit_settings' && (
         <div className="space-y-6">
@@ -841,7 +1000,7 @@ export default function AdminAndResearchView({
                   এআই আস্থার থ্রেশহোল্ড (Confidence Threshold)
                 </div>
                 <div className="text-[#64748B] mt-1">
-                  ৮৫% এর নিচে হলে স্বয়ংক্রিয়ভাবে মানবিক পর্যালোচনায় (Human Review) প্রেরণ।
+                  ৭৫% (0.75) এর নিচে হলে স্বয়ংক্রিয়ভাবে মানবিক পর্যালোচনায় (Human Review) প্রেরণ।
                 </div>
               </div>
               <div className="p-3.5 rounded border border-[#E2E8F0] bg-[#F8FAFC]">

@@ -73,6 +73,7 @@ export default function OfficerAndSupervisorView({
   const cases = snapshot.cases || [];
   const departments = snapshot.departments || [];
   const evidenceList = snapshot.evidence || [];
+  const duplicateCandidates = snapshot.duplicateCandidates || [];
   const supCaseNum = cases.some(
     (item: any) => item.caseNumber === supCaseNumState
   )
@@ -249,6 +250,59 @@ export default function OfficerAndSupervisorView({
       setActionFailed(true);
       setActionBanner(
         err instanceof Error ? err.message : 'তদারকি নির্দেশনা কার্যকর করা যায়নি।'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDuplicateDecision = async (
+    duplicate: any,
+    decision: 'ConfirmedSameIncident' | 'ConfirmedDifferent' | 'Unmerged'
+  ) => {
+    const supervisor = snapshot.users.find(
+      (user: any) => user.role === 'supervisor' && user.isActive !== false
+    );
+    if (!supervisor?.uid) {
+      setActionFailed(true);
+      setActionBanner('কোনো সক্রিয় সুপারভাইজার অ্যাকাউন্ট পাওয়া যায়নি।');
+      return;
+    }
+    setSubmitting(true);
+    setActionBanner(null);
+    setActionFailed(false);
+    try {
+      const res = await fetch('/api/platform', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'SUPERVISOR_ACTION',
+          payload: {
+            actionType: 'REVIEW_DUPLICATE',
+            caseNumber: duplicate.primaryCaseNumber,
+            duplicateId: duplicate.id,
+            duplicateDecision: decision,
+            actorUid: supervisor.uid,
+            actorName: supervisor.nameBn || supervisor.name,
+            reasonBn:
+              supActionNote.trim() ||
+              `ডুপ্লিকেট পর্যালোচনা সিদ্ধান্ত: ${decision}`,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'ডুপ্লিকেট সিদ্ধান্ত সংরক্ষণ করা যায়নি।');
+      }
+      onSnapshotUpdated(data.snapshot);
+      setActionBanner(
+        `ডুপ্লিকেট প্রার্থী ${duplicate.candidateCaseNumber}-এর সিদ্ধান্ত (${decision}) সফলভাবে সংরক্ষিত হয়েছে।`
+      );
+    } catch (err) {
+      console.error(err);
+      setActionFailed(true);
+      setActionBanner(
+        err instanceof Error ? err.message : 'ডুপ্লিকেট সিদ্ধান্ত সংরক্ষণ করা যায়নি।'
       );
     } finally {
       setSubmitting(false);
@@ -828,6 +882,13 @@ export default function OfficerAndSupervisorView({
       badgeCount: reviewQueueCases.length,
     },
     {
+      id: 'duplicate_review',
+      labelBn: 'ডুপ্লিকেট প্রার্থী ও আনমার্জ',
+      groupBn: 'তদারকি পরিচালনা',
+      icon: AlertTriangle,
+      badgeCount: duplicateCandidates.filter((d: any) => d.reviewStatus === 'Candidate').length,
+    },
+    {
       id: 'coordination',
       labelBn: 'মূল অভিযোগ ও বিভাগীয় সমন্বয়',
       groupBn: 'সমন্বয় ও এস্কেলেশন',
@@ -1056,8 +1117,162 @@ export default function OfficerAndSupervisorView({
               >
                 পুনরায় খোলা অনুমোদন (Reopen)
               </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setConfirmAction({
+                    subAction: 'APPROVE_CLOSURE',
+                    titleBn: 'চূড়ান্ত নিষ্পত্তি ও বন্ধ অনুমোদন',
+                    descBn: `আপনি কি ফাইল #${supCaseNum}-কে চূড়ান্তভাবে বন্ধ (Closed) করতে চান?`,
+                  })
+                }
+                className="px-4 py-2 rounded-md bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition"
+              >
+                চূড়ান্ত বন্ধ করুন (Close)
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setConfirmAction({
+                    subAction: 'ESCALATE_CASE',
+                    titleBn: 'জরুরি এস্কেলেশন নিশ্চিতকরণ',
+                    descBn: `SLA অতিক্রম বা গুরুত্ব বিবেচনায় ফাইল #${supCaseNum}-কে ঊর্ধ্বতন কর্তৃপক্ষের কাছে এস্কেলেট করতে চান?`,
+                  })
+                }
+                className="px-4 py-2 rounded-md border border-amber-400 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-bold transition"
+              >
+                এস্কেলেট করুন (Escalate)
+              </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* 1b. Duplicate Candidate Review & Unmerge (R&D §7.1 Table 16) */}
+      {supervisorMenu === 'duplicate_review' && (
+        <div className="space-y-6">
+          <PageHeader
+            breadcrumbs={[
+              'তদারকি কর্মকর্তা কর্মক্ষেত্র',
+              'ডুপ্লিকেট প্রার্থী ও আনমার্জ',
+            ]}
+            titleBn="সম্ভাব্য ডুপ্লিকেট অভিযোগ পর্যালোচনা ও আনমার্জ"
+            descriptionBn="স্বয়ংক্রিয় মার্জ বন্ধ রেখে প্রতিটি সম্ভাব্য ডুপ্লিকেট জোড়া (Candidate-only) মানবিক যাচাইয়ের মাধ্যমে নিশ্চিত, বাতিল বা আনমার্জ করুন।"
+          />
+
+          <div className="bg-white border border-slate-200 rounded-lg p-4">
+            <label className="block text-xs font-bold text-slate-800 mb-1.5">
+              সিদ্ধান্তের নোট / কারণ (ঐচ্ছিক)
+            </label>
+            <input
+              type="text"
+              value={supActionNote}
+              onChange={(e) => setSupActionNote(e.target.value)}
+              placeholder="কেন একই ঘটনা, আলাদা ঘটনা বা আনমার্জ করছেন তা সংক্ষেপে লিখুন..."
+              className="w-full px-3 py-2 bg-white border border-slate-300 rounded-md text-xs text-slate-900 focus:outline-none focus:border-[#0284C7]"
+            />
+          </div>
+
+          {duplicateCandidates.length === 0 ? (
+            <div className="bg-white border border-slate-200 rounded-lg p-8 text-center text-xs text-slate-500">
+              বর্তমানে কোনো ডুপ্লিকেট প্রার্থী তালিকাভুক্ত নেই।
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {duplicateCandidates.map((dup: any, idx: number) => {
+                const scorePct = Math.round((dup.similarityScore || 0) * 100);
+                const statusStyles =
+                  dup.reviewStatus === 'ConfirmedSameIncident'
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    : dup.reviewStatus === 'ConfirmedDifferent'
+                    ? 'bg-slate-100 text-slate-700 border-slate-300'
+                    : dup.reviewStatus === 'Unmerged'
+                    ? 'bg-sky-50 text-sky-800 border-sky-200'
+                    : 'bg-amber-50 text-amber-800 border-amber-200';
+                return (
+                  <div
+                    key={dup.id || `${dup.primaryCaseNumber}-${dup.candidateCaseNumber}-${idx}`}
+                    className="bg-white border border-slate-200 rounded-lg overflow-hidden"
+                  >
+                    <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-xs font-mono font-bold text-slate-900">
+                        <span className="text-[#005b32]">{dup.primaryCaseNumber}</span>
+                        <span className="text-slate-400">↔</span>
+                        <span className="text-[#0284C7]">{dup.candidateCaseNumber}</span>
+                      </div>
+                      <span className={`px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${statusStyles}`}>
+                        {dup.reviewStatus}
+                      </span>
+                    </div>
+
+                    <div className="p-5 space-y-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                        <div className="p-3 rounded border border-slate-200 bg-slate-50">
+                          <div className="text-[11px] text-slate-500">সাদৃশ্য স্কোর (Similarity)</div>
+                          <div className="text-base font-bold text-slate-900 tabular-nums mt-0.5">{scorePct}%</div>
+                        </div>
+                        <div className="p-3 rounded border border-slate-200 bg-slate-50">
+                          <div className="text-[11px] text-slate-500">অবস্থান দূরত্ব</div>
+                          <div className="text-base font-bold text-slate-900 tabular-nums mt-0.5">{dup.distanceMeters} মিটার</div>
+                        </div>
+                        <div className="p-3 rounded border border-slate-200 bg-slate-50">
+                          <div className="text-[11px] text-slate-500">সময়ের ব্যবধান</div>
+                          <div className="text-base font-bold text-slate-900 tabular-nums mt-0.5">{dup.timeDeltaHours} ঘণ্টা</div>
+                        </div>
+                      </div>
+
+                      <p className="text-xs text-slate-700 leading-relaxed bg-slate-50 border border-slate-200 rounded-md p-3">
+                        {dup.matchExplanationBn}
+                      </p>
+
+                      {dup.reviewedByName && (
+                        <div className="text-[11px] text-slate-600">
+                          সর্বশেষ পর্যালোচনা: <span className="font-bold text-slate-800">{dup.reviewedByName}</span>
+                          {dup.reviewNoteBn ? ` — ${dup.reviewNoteBn}` : ''}
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => handleDuplicateDecision(dup, 'ConfirmedSameIncident')}
+                          className="px-3.5 py-2 rounded-md bg-[#005b32] hover:bg-[#004425] text-white text-xs font-bold transition disabled:opacity-50"
+                        >
+                          একই ঘটনা নিশ্চিত করুন
+                        </button>
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => handleDuplicateDecision(dup, 'ConfirmedDifferent')}
+                          className="px-3.5 py-2 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold transition disabled:opacity-50"
+                        >
+                          আলাদা ঘটনা (বাতিল)
+                        </button>
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => handleDuplicateDecision(dup, 'Unmerged')}
+                          className="px-3.5 py-2 rounded-md border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-900 text-xs font-bold transition disabled:opacity-50"
+                        >
+                          আনমার্জ করুন (Unmerge)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onOpenCaseTracker(dup.primaryCaseNumber)}
+                          className="ml-auto px-3 py-2 rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold transition"
+                        >
+                          মূল ফাইল দেখুন
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

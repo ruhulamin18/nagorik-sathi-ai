@@ -173,11 +173,23 @@ export default function CaseTrackingAndOrchestrationView({
     (ev) => ev.caseNumber === activeCase?.caseNumber
   );
 
-  const handleCitizenSubmitFeedbackOrReopen = async (isSatisfied: boolean) => {
+  const handleCitizenAppealOrFeedback = async (
+    requestType: 'Feedback' | 'ReopenRequest' | 'RoutingObjection' | 'InfoCorrection'
+  ) => {
     if (!activeCase) return;
-    const defaultNote = isSatisfied
-      ? 'ধন্যবাদ, সমস্যাটি সঠিকভাবে সমাধান হয়েছে।'
-      : 'সমস্যাটি এখনো পুরোপুরি সমাধান হয়নি, পুনরায় ব্যবস্থা নেওয়ার অনুরোধ করছি।';
+    const isSatisfied = requestType !== 'ReopenRequest';
+    const defaultNotes: Record<typeof requestType, string> = {
+      Feedback: 'ধন্যবাদ, সমস্যাটি সঠিকভাবে সমাধান হয়েছে।',
+      ReopenRequest: 'সমস্যাটি এখনো পুরোপুরি সমাধান হয়নি, পুনরায় ব্যবস্থা নেওয়ার অনুরোধ করছি।',
+      RoutingObjection: 'এই অভিযোগের দায়িত্বপ্রাপ্ত বিভাগটি সঠিক নয় বলে মনে করছি; পুনর্বিবেচনার অনুরোধ করছি।',
+      InfoCorrection: 'অভিযোগের অবস্থান বা বিবরণে সংশোধন প্রয়োজন; অনুগ্রহ করে যাচাই করুন।',
+    };
+    const bannerMessages: Record<typeof requestType, string> = {
+      Feedback: 'আপনার সন্তুষ্টি বার্তা সংরক্ষিত হয়েছে।',
+      ReopenRequest: `আপনার আপত্তি গৃহীত হয়েছে এবং অভিযোগ ${activeCase.caseNumber} পুনরায় চালু করে কর্মকর্তার কাছে পাঠানো হয়েছে।`,
+      RoutingObjection: `দায়িত্ব নির্ধারণের বিরুদ্ধে আপনার আপত্তি (${activeCase.caseNumber}) তদারকি কর্মকর্তার কাছে পাঠানো হয়েছে।`,
+      InfoCorrection: `তথ্য সংশোধনের অনুরোধ (${activeCase.caseNumber}) সফলভাবে নথিবদ্ধ করা হয়েছে।`,
+    };
 
     setIsSubmittingFeedback(true);
     setActionBanner(null);
@@ -191,9 +203,9 @@ export default function CaseTrackingAndOrchestrationView({
             caseNumber: activeCase.caseNumber,
             citizenUid: activeCase.citizenUid,
             citizenName: activeCase.citizenName || 'আব্দুর রহিম',
-            requestType: isSatisfied ? 'Feedback' : 'ReopenRequest',
+            requestType,
             isResolvedSatisfaction: isSatisfied,
-            reasonBn: feedbackReason.trim() || defaultNote,
+            reasonBn: feedbackReason.trim() || defaultNotes[requestType],
           },
         }),
       });
@@ -201,11 +213,7 @@ export default function CaseTrackingAndOrchestrationView({
       if (!res.ok) throw new Error(data.error || 'মতামত জমা দেওয়া যায়নি।');
       onSnapshotUpdated(data.snapshot);
       setFeedbackReason('');
-      setActionBanner(
-        isSatisfied
-          ? `আপনার সন্তুষ্টি বার্তা সংরক্ষিত হয়েছে।`
-          : `আপনার আপত্তি গৃহীত হয়েছে এবং অভিযোগ ${activeCase.caseNumber} পুনরায় চালু করে কর্মকর্তার কাছে পাঠানো হয়েছে।`
-      );
+      setActionBanner(bannerMessages[requestType]);
     } catch (err: any) {
       setActionBanner(err.message);
     } finally {
@@ -601,15 +609,15 @@ export default function CaseTrackingAndOrchestrationView({
             )}
           </div>
 
-          {/* 5. Citizen Satisfaction or Reopen Box */}
-          <div className="bg-white border border-[#E2E8F0] rounded-lg p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-3">
+          {/* 5. Citizen Satisfaction, Reopen, Routing Objection & Info Correction (R&D §7.3) */}
+          <div className="bg-white border border-slate-200 rounded-lg p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
               <div>
                 <h4 className="text-base font-bold text-[#004425]">
-                  সমস্যাটি কি সঠিকভাবে সমাধান হয়েছে? আপনার মতামত দিন
+                  সমাধান যাচাই, আপত্তি ও তথ্য সংশোধন
                 </h4>
                 <p className="text-xs text-slate-600 mt-0.5">
-                  কাজ সন্তোষজনক না হলে আপনি এক ক্লিকেই অভিযোগটি পুনরায় চালু (Reopen) করতে পারেন।
+                  কাজ সন্তোষজনক হলে নিশ্চিত করুন; অন্যথায় পুনরায় চালু, রাউটিং আপত্তি বা তথ্য সংশোধনের অনুরোধ জানান।
                 </p>
               </div>
 
@@ -629,29 +637,47 @@ export default function CaseTrackingAndOrchestrationView({
               rows={2}
               value={feedbackReason}
               onChange={(e) => setFeedbackReason(e.target.value)}
-              placeholder="আপনার মন্তব্য বা কেন সমাধান হয়নি তা সংক্ষেপে লিখুন (ঐচ্ছিক)..."
-              className="w-full px-3.5 py-2 text-xs bg-white border border-[#E2E8F0] rounded-md focus:outline-none focus:border-[#0891B2]"
+              placeholder="আপনার মন্তব্য, আপত্তির কারণ বা সংশোধিত তথ্য সংক্ষেপে লিখুন (ঐচ্ছিক)..."
+              className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:border-[#0284C7]"
             />
 
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
                 disabled={isSubmittingFeedback}
-                onClick={() => handleCitizenSubmitFeedbackOrReopen(true)}
-                className="px-4 py-2.5 bg-emerald-700 text-white text-xs font-semibold rounded-md hover:bg-emerald-800 transition-colors flex items-center gap-1.5 cursor-pointer"
+                onClick={() => handleCitizenAppealOrFeedback('Feedback')}
+                className="px-4 py-2 bg-[#005b32] text-white text-xs font-semibold rounded-md hover:bg-[#004425] transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 <CheckCircle2 className="w-4 h-4" />
-                <span>হ্যাঁ, সমাধান সন্তোষজনক হয়েছে</span>
+                <span>সমাধান সন্তোষজনক হয়েছে</span>
               </button>
 
               <button
                 type="button"
                 disabled={isSubmittingFeedback}
-                onClick={() => handleCitizenSubmitFeedbackOrReopen(false)}
-                className="px-4 py-2.5 bg-red-700 text-white text-xs font-semibold rounded-md hover:bg-red-800 transition-colors flex items-center gap-1.5 cursor-pointer"
+                onClick={() => handleCitizenAppealOrFeedback('ReopenRequest')}
+                className="px-4 py-2 bg-red-700 text-white text-xs font-semibold rounded-md hover:bg-red-800 transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 <RotateCcw className="w-4 h-4" />
-                <span>না, সমস্যা এখনো সমাধান হয়নি — পুনরায় চালু করুন</span>
+                <span>পুনরায় চালু করুন (Reopen)</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={isSubmittingFeedback}
+                onClick={() => handleCitizenAppealOrFeedback('RoutingObjection')}
+                className="px-3.5 py-2 border border-amber-300 bg-amber-50 text-amber-900 text-xs font-semibold rounded-md hover:bg-amber-100 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                দপ্তর নির্ধারণে আপত্তি (Routing Objection)
+              </button>
+
+              <button
+                type="button"
+                disabled={isSubmittingFeedback}
+                onClick={() => handleCitizenAppealOrFeedback('InfoCorrection')}
+                className="px-3.5 py-2 border border-slate-300 bg-white text-slate-800 text-xs font-semibold rounded-md hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                তথ্য সংশোধনের অনুরোধ (Info Correction)
               </button>
             </div>
           </div>
