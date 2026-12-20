@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Mic,
   MicOff,
@@ -123,12 +123,31 @@ export default function IntakeAndAssistantView({
   const [voiceTranscript, setVoiceTranscript] = useState('');
   const [isRecording, setIsRecording] = useState(false);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const [uploadedImageDataUrl, setUploadedImageDataUrl] = useState<string | null>(null);
   const [draftSavedNotice, setDraftSavedNotice] = useState<string | null>(null);
 
   const [pipelineResult, setPipelineResult] = useState<any | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('nagorik_sathi_complaint_draft');
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        if (typeof parsed.title === 'string' && !initialCategory) setTitle(parsed.title);
+        if (typeof parsed.description === 'string') setDescription(parsed.description);
+        if (typeof parsed.wardId === 'string') setWardId(parsed.wardId);
+        if (typeof parsed.landmark === 'string') setLandmark(parsed.landmark);
+        if (typeof parsed.latitude === 'number' && Number.isFinite(parsed.latitude)) setLatitude(parsed.latitude);
+        if (typeof parsed.longitude === 'number' && Number.isFinite(parsed.longitude)) setLongitude(parsed.longitude);
+      }
+    } catch {
+      // Ignore invalid saved draft
+    }
+  }, [initialCategory]);
 
   const handleSaveDraft = () => {
     try {
@@ -139,6 +158,8 @@ export default function IntakeAndAssistantView({
           description,
           wardId,
           landmark,
+          latitude,
+          longitude,
           savedAt: new Date().toISOString(),
         })
       );
@@ -283,7 +304,7 @@ export default function IntakeAndAssistantView({
             latitude,
             longitude,
             voiceTranscript,
-            imageUrl: uploadedFileName ? `photo://${uploadedFileName}` : undefined,
+            imageUrl: uploadedImageDataUrl || undefined,
             linkedParentCaseNumber: linkedCaseNumber || undefined,
           },
         }),
@@ -472,7 +493,19 @@ export default function IntakeAndAssistantView({
                     className="hidden"
                     onChange={(e) => {
                       const f = e.target.files?.[0];
-                      if (f) setUploadedFileName(f.name);
+                      if (!f) return;
+                      if (f.size > 2 * 1024 * 1024) {
+                        setErrorMsg('ছবির আকার সর্বোচ্চ ২ মেগাবাইটের মধ্যে হতে হবে।');
+                        return;
+                      }
+                      setUploadedFileName(f.name);
+                      const reader = new FileReader();
+                      reader.onload = () => {
+                        if (typeof reader.result === 'string') {
+                          setUploadedImageDataUrl(reader.result);
+                        }
+                      };
+                      reader.readAsDataURL(f);
                     }}
                   />
                 </label>
@@ -554,6 +587,7 @@ export default function IntakeAndAssistantView({
             assets={snapshot.assets}
             cases={snapshot.cases}
             selectedWardId={wardId}
+            pickedLocation={{ lat: latitude, lng: longitude }}
             interactivePicker={true}
             onSelectWard={(wId) => setWardId(wId)}
             onPickCoordinates={(lat, lng, closestWard) => {

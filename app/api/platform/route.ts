@@ -29,7 +29,13 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { action, payload } = body;
+    const { action, payload } = body ?? {};
+    if (!action || typeof action !== 'string' || !payload || typeof payload !== 'object') {
+      return NextResponse.json(
+        { error: 'অবৈধ অনুরোধ ফরম্যাট (action ও payload আবশ্যক)।' },
+        { status: 400 }
+      );
+    }
 
     if (action === 'SYNC_AUTH_USER') {
       const user = await getOrCreateFirebaseUser(

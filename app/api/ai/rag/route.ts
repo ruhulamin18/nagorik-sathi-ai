@@ -25,8 +25,22 @@ export async function POST(req: NextRequest) {
     }
 
     // Score documents by keyword and content overlap
+    const normalizedWard = typeof wardFilter === 'string' && wardFilter.trim() && wardFilter !== 'ALL'
+      ? wardFilter.trim().toLowerCase()
+      : null;
+
     const scoredDocs = docs
       .filter((doc) => includeStale || !doc.isStale)
+      .filter((doc) => {
+        if (!normalizedWard) return true;
+        const jurisdiction = String(doc.jurisdictionBn || '').toLowerCase();
+        return (
+          jurisdiction.includes(normalizedWard) ||
+          jurisdiction.includes('পাইলট') ||
+          jurisdiction.includes('সকল') ||
+          jurisdiction.includes('ঢাকা উত্তর')
+        );
+      })
       .map((doc) => {
         let score = 0;
         const kwList: string[] = Array.isArray(doc.keywords) ? (doc.keywords as string[]) : [];

@@ -310,10 +310,14 @@ export async function updateSubTaskAndEvidence(payload: {
   }
 
   const timestamp = now();
+  const parentCase = findCase(payload.caseNumber);
   const previousTaskStatus = task.status;
   let evidenceCode: string | null = null;
   if (payload.withEvidence) {
-    evidenceCode = `EVD-${Date.now().toString().slice(-5)}`;
+    const suffix = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase()
+      : `${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 100)}`;
+    evidenceCode = `EVD-${suffix}`;
     addRecord('evidence', {
       evidenceCode,
       caseNumber: payload.caseNumber,
@@ -325,8 +329,8 @@ export async function updateSubTaskAndEvidence(payload: {
       afterImageUrl: payload.afterImageLabel || 'synthetic://after-work-photo',
       officerCommentBn: payload.commentBn,
       workCompletionReportBn: payload.workReportBn || payload.commentBn,
-      capturedLat: 23.7955,
-      capturedLng: 90.3735,
+      capturedLat: Number(parentCase.latitude) || 23.7955,
+      capturedLng: Number(parentCase.longitude) || 90.3735,
       locationVerified: true,
       timestampVerified: true,
       completenessScore: 1,
@@ -379,7 +383,6 @@ export async function updateSubTaskAndEvidence(payload: {
     : anyBlocked && caseTasks.every((item) => value(item, 'status') !== 'In progress')
     ? 'Blocked'
     : 'In progress';
-  const parentCase = findCase(payload.caseNumber);
   Object.assign(parentCase, { status: newParentStatus, updatedAt: timestamp });
 
   addCaseEvent({
@@ -675,8 +678,11 @@ export async function createAdminConfigItem(payload: {
   const timestamp = now();
   let resourceId = 'NEW';
 
+  const uniqueSuffix = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase()
+    : Date.now().toString(36).toUpperCase();
   if (payload.configType === 'RULE') {
-    resourceId = String(data.ruleCode || `RULE-CUSTOM-${Date.now().toString().slice(-3)}`);
+    resourceId = String(data.ruleCode || `RULE-CUSTOM-${uniqueSuffix}`);
     addRecord('responsibilityRules', {
       ruleCode: resourceId,
       category: data.category || 'Drainage',
@@ -690,7 +696,7 @@ export async function createAdminConfigItem(payload: {
       isActive: true,
     });
   } else if (payload.configType === 'DOCUMENT') {
-    resourceId = String(data.docId || `DOC-GOV-${Date.now().toString().slice(-4)}`);
+    resourceId = String(data.docId || `DOC-GOV-${uniqueSuffix}`);
     const keywords = Array.isArray(data.keywords)
       ? data.keywords
       : String(data.keywords || 'সেবা, নিয়ম').split(',').map((keyword) => keyword.trim());
@@ -711,7 +717,7 @@ export async function createAdminConfigItem(payload: {
       approvalStatus: 'Approved',
     });
   } else {
-    resourceId = String(data.serviceId || `SVC-CUSTOM-${Date.now().toString().slice(-4)}`);
+    resourceId = String(data.serviceId || `SVC-CUSTOM-${uniqueSuffix}`);
     addRecord('services', {
       serviceId: resourceId,
       titleBn: data.titleBn || '',

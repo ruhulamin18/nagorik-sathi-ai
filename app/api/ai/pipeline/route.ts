@@ -19,7 +19,9 @@ export async function POST(req: NextRequest) {
         hasImage: Boolean(body.hasImage),
         consentGiven: Boolean(body.consentGiven),
       },
-      snapshot.cases
+      snapshot.cases,
+      snapshot.responsibilityRules,
+      snapshot.departments
     );
 
     return NextResponse.json(pipelineOutput);
