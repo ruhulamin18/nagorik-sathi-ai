@@ -136,11 +136,40 @@ function requireRoles(req: NextRequest, allowedRoles: ActiveRole[]) {
   return { session, errorResponse: null };
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const session = getSessionFromRequest(req);
     const snapshot = await getPlatformSnapshot();
+    const isStaff =
+      session !== null &&
+      ['ward_desk', 'officer', 'supervisor', 'admin', 'researcher', 'auditor'].includes(
+        session.role
+      );
+
+    // Defensively ensure no passwordHash or other citizens' private contact details leak
+    const sanitizedUsers = snapshot.users.map((user) => {
+      const safe = { ...user } as typeof user & { passwordHash?: unknown };
+      delete safe.passwordHash;
+      const isSelf =
+        session !== null &&
+        (session.email.toLowerCase() === String(safe.email || '').toLowerCase() ||
+          (session.uid && session.uid === safe.uid));
+      if (!isStaff && !isSelf && safe.role === 'citizen') {
+        return {
+          ...safe,
+          email: '',
+          phone: undefined,
+        };
+      }
+      return safe;
+    });
+
     const imageVersions = getPublicImagesManifest();
-    return NextResponse.json({ ...snapshot, imageVersions });
+    return NextResponse.json({
+      ...snapshot,
+      users: sanitizedUsers,
+      imageVersions,
+    });
   } catch (error: unknown) {
     console.error('GET /api/platform error:', error);
     const message =

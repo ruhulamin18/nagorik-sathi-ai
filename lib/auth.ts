@@ -11,11 +11,21 @@ export interface DemoAccountInfo {
 }
 
 export interface DemoAuthSession {
+  uid?: string;
   email: string;
   role: ActiveRole;
   nameBn: string;
+  phone?: string;
   designationBn: string;
   loggedInAt: string;
+}
+
+export interface CitizenRegisterInput {
+  name: string;
+  email: string;
+  phone?: string;
+  password: string;
+  confirmPassword: string;
 }
 
 export const DEMO_ACCOUNTS: DemoAccountInfo[] = [
@@ -124,6 +134,44 @@ export async function fetchAuthSession(): Promise<DemoAuthSession | null> {
   }
 }
 
+async function parseAuthJsonResponse(res: Response): Promise<{
+  session?: DemoAuthSession | null;
+  error?: string;
+} | null> {
+  try {
+    return (await res.json()) as {
+      session?: DemoAuthSession | null;
+      error?: string;
+    };
+  } catch {
+    return null;
+  }
+}
+
+function mapAuthHttpError(
+  status: number,
+  serverMessage: string | undefined,
+  fallbackKind: 'credentials' | 'demo'
+): string {
+  if (serverMessage && serverMessage.trim().length > 0) {
+    return serverMessage;
+  }
+  if (status === 400) {
+    return 'প্রদত্ত তথ্য সঠিক নয়। অনুগ্রহ করে আবার যাচাই করুন।';
+  }
+  if (status === 401) {
+    return fallbackKind === 'demo'
+      ? 'নির্বাচিত ডেমো অ্যাকাউন্টটি পাওয়া যায়নি।'
+      : 'ইমেইল অথবা পাসওয়ার্ড সঠিক নয়। অনুগ্রহ করে আবার চেষ্টা করুন।';
+  }
+  if (status >= 500) {
+    return 'সার্ভারে সাময়িক ত্রুটি হয়েছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।';
+  }
+  return fallbackKind === 'demo'
+    ? 'ডেমো লগইন সম্পন্ন করতে সমস্যা হয়েছে।'
+    : 'লগইন সম্পন্ন করতে সমস্যা হয়েছে।';
+}
+
 export async function loginWithCredentials(
   email: string,
   password: string
@@ -135,21 +183,19 @@ export async function loginWithCredentials(
       credentials: 'include',
       body: JSON.stringify({ email, password }),
     });
-    const data = (await res.json()) as {
-      session?: DemoAuthSession;
-      error?: string;
-    };
-    if (!res.ok || !data.session) {
+    const data = await parseAuthJsonResponse(res);
+    if (!res.ok || !data?.session) {
       return {
         session: null,
-        error: data.error || 'লগইন সম্পন্ন করতে সমস্যা হয়েছে।',
+        error: mapAuthHttpError(res.status, data?.error, 'credentials'),
       };
     }
     return { session: data.session };
   } catch {
     return {
       session: null,
-      error: 'সার্ভারের সাথে সংযোগ স্থাপন করা যায়নি।',
+      error:
+        'সার্ভারের সাথে সংযোগ স্থাপন করা যায়নি। আপনার ইন্টারনেট সংযোগ বা সার্ভার চালু আছে কি না যাচাই করুন।',
     };
   }
 }
@@ -164,21 +210,62 @@ export async function loginWithDemoRole(
       credentials: 'include',
       body: JSON.stringify({ quickDemoRole: role }),
     });
-    const data = (await res.json()) as {
-      session?: DemoAuthSession;
-      error?: string;
-    };
-    if (!res.ok || !data.session) {
+    const data = await parseAuthJsonResponse(res);
+    if (!res.ok || !data?.session) {
       return {
         session: null,
-        error: data.error || 'ডেমো লগইন সম্পন্ন করতে সমস্যা হয়েছে।',
+        error: mapAuthHttpError(res.status, data?.error, 'demo'),
       };
     }
     return { session: data.session };
   } catch {
     return {
       session: null,
-      error: 'সার্ভারের সাথে সংযোগ স্থাপন করা যায়নি।',
+      error:
+        'সার্ভারের সাথে সংযোগ স্থাপন করা যায়নি। আপনার ইন্টারনেট সংযোগ বা সার্ভার চালু আছে কি না যাচাই করুন।',
+    };
+  }
+}
+
+export async function registerCitizenAccount(
+  input: CitizenRegisterInput
+): Promise<{ session: DemoAuthSession | null; error?: string }> {
+  try {
+    const res = await fetch('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(input),
+    });
+    const data = await parseAuthJsonResponse(res);
+    if (!res.ok || !data?.session) {
+      if (data?.error && data.error.trim().length > 0) {
+        return { session: null, error: data.error };
+      }
+      if (res.status === 409) {
+        return {
+          session: null,
+          error:
+            'এই ইমেইল দিয়ে আগেই একটি অ্যাকাউন্ট খোলা হয়েছে। অনুগ্রহ করে লগইন করুন।',
+        };
+      }
+      if (res.status === 429) {
+        return {
+          session: null,
+          error: 'অনুগ্রহ করে কিছুক্ষণ অপেক্ষা করে আবার চেষ্টা করুন।',
+        };
+      }
+      return {
+        session: null,
+        error: mapAuthHttpError(res.status, data?.error, 'credentials'),
+      };
+    }
+    return { session: data.session };
+  } catch {
+    return {
+      session: null,
+      error:
+        'সার্ভারের সাথে সংযোগ স্থাপন করা যায়নি। আপনার ইন্টারনেট সংযোগ বা সার্ভার চালু আছে কি না যাচাই করুন।',
     };
   }
 }

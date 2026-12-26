@@ -82,16 +82,26 @@ export default function PublicHeader({
         {/* Right Side: Auth Action + Primary Action Button ("নতুন অভিযোগ") */}
         <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
           {authSession ? (
-            <button
-              type="button"
-              onClick={onLogout}
-              aria-label="লগআউট করুন (Logout)"
-              title={`${authSession.nameBn} — লগআউট করুন`}
-              className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-md border border-civic-border bg-white hover:bg-red-50 hover:border-red-300 hover:text-red-700 text-civic-text text-xs sm:text-sm font-bold transition cursor-pointer"
-            >
-              <LogOut className="w-4 h-4 shrink-0" />
-              <span>লগআউট</span>
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => onSelectTab('my_cases')}
+                title={authSession.designationBn}
+                className="hidden sm:inline-flex items-center max-w-[140px] truncate px-2.5 py-1.5 rounded-md bg-civic-primary-soft/70 border border-civic-primary/20 text-xs font-semibold text-civic-primary-dark hover:bg-civic-primary-soft transition cursor-pointer"
+              >
+                <span className="truncate">{authSession.nameBn}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onLogout}
+                aria-label="লগআউট করুন (Logout)"
+                title={`${authSession.nameBn} — লগআউট করুন`}
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-md border border-civic-border bg-white hover:bg-red-50 hover:border-red-300 hover:text-red-700 text-civic-text text-xs sm:text-sm font-bold transition cursor-pointer"
+              >
+                <LogOut className="w-4 h-4 shrink-0" />
+                <span>লগআউট</span>
+              </button>
+            </div>
           ) : (
             <Link
               href="/login"

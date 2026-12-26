@@ -26,29 +26,56 @@ import type {
 type DemoCollections = typeof demoData;
 type CollectionName = keyof DemoCollections;
 
-const state: { [Key in CollectionName]: DemoRecord[] } = {
-  cityCorporations: structuredClone(demoData.cityCorporations),
-  roles: structuredClone(demoData.roles),
-  users: structuredClone(demoData.users),
-  wards: structuredClone(demoData.wards),
-  departments: structuredClone(demoData.departments),
-  assets: structuredClone(demoData.assets),
-  responsibilityRules: structuredClone(demoData.responsibilityRules),
-  slaRules: structuredClone(demoData.slaRules),
-  services: structuredClone(demoData.services),
-  governmentDocuments: structuredClone(demoData.governmentDocuments),
-  cases: structuredClone(demoData.cases),
-  caseTasks: structuredClone(demoData.caseTasks),
-  caseEvents: structuredClone(demoData.caseEvents),
-  evidence: structuredClone(demoData.evidence),
-  routingReviews: structuredClone(demoData.routingReviews),
-  duplicateCandidates: structuredClone(demoData.duplicateCandidates),
-  feedbackAppeals: structuredClone(demoData.feedbackAppeals),
-  notifications: structuredClone(demoData.notifications),
-  auditLogs: structuredClone(demoData.auditLogs),
-  integrationLogs: structuredClone(demoData.integrationLogs),
-  researchEvaluations: structuredClone(demoData.researchEvaluations),
+export interface ServerCitizenAuthRecord {
+  uid: string;
+  email: string;
+  nameBn: string;
+  phone?: string;
+  role: 'citizen';
+  passwordHash: string;
+  createdAt: string;
+}
+
+type RepoState = { [Key in CollectionName]: DemoRecord[] };
+
+const globalForRepo = globalThis as typeof globalThis & {
+  __nagorikRepoState?: RepoState;
+  __nagorikAuthUsersStore?: Map<string, ServerCitizenAuthRecord>;
 };
+
+if (!globalForRepo.__nagorikRepoState) {
+  globalForRepo.__nagorikRepoState = {
+    cityCorporations: structuredClone(demoData.cityCorporations),
+    roles: structuredClone(demoData.roles),
+    users: structuredClone(demoData.users),
+    wards: structuredClone(demoData.wards),
+    departments: structuredClone(demoData.departments),
+    assets: structuredClone(demoData.assets),
+    responsibilityRules: structuredClone(demoData.responsibilityRules),
+    slaRules: structuredClone(demoData.slaRules),
+    services: structuredClone(demoData.services),
+    governmentDocuments: structuredClone(demoData.governmentDocuments),
+    cases: structuredClone(demoData.cases),
+    caseTasks: structuredClone(demoData.caseTasks),
+    caseEvents: structuredClone(demoData.caseEvents),
+    evidence: structuredClone(demoData.evidence),
+    routingReviews: structuredClone(demoData.routingReviews),
+    duplicateCandidates: structuredClone(demoData.duplicateCandidates),
+    feedbackAppeals: structuredClone(demoData.feedbackAppeals),
+    notifications: structuredClone(demoData.notifications),
+    auditLogs: structuredClone(demoData.auditLogs),
+    integrationLogs: structuredClone(demoData.integrationLogs),
+    researchEvaluations: structuredClone(demoData.researchEvaluations),
+  };
+}
+
+if (!globalForRepo.__nagorikAuthUsersStore) {
+  globalForRepo.__nagorikAuthUsersStore = new Map();
+}
+
+const state: RepoState = globalForRepo.__nagorikRepoState;
+const authUsersStore: Map<string, ServerCitizenAuthRecord> =
+  globalForRepo.__nagorikAuthUsersStore;
 
 const now = () => new Date();
 const value = (record: DemoRecord, key: string) => record[key];
@@ -80,9 +107,90 @@ function addAuditLog(fields: Record<string, unknown>) {
   return addRecord('auditLogs', { createdAt: now(), ...fields });
 }
 
+export function findAuthUserByEmail(
+  email: string
+): ServerCitizenAuthRecord | null {
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return null;
+  return authUsersStore.get(normalized) ?? null;
+}
+
+export function hasExistingUserEmail(email: string): boolean {
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return false;
+  if (authUsersStore.has(normalized)) return true;
+  return collection('users').some(
+    (item) => text(item, 'email').trim().toLowerCase() === normalized
+  );
+}
+
+export function createCitizenUser(params: {
+  name: string;
+  email: string;
+  phone?: string;
+  passwordHash: string;
+}): UserRecord {
+  const normalizedEmail = params.email.trim().toLowerCase();
+  const trimmedName = params.name.trim();
+  const cleanedPhone = params.phone?.trim() || undefined;
+  const timestamp = now();
+  const uidSuffix =
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID().replace(/-/g, '').slice(0, 8)
+      : `${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
+  const uid = `citizen-${uidSuffix}`;
+
+  // Store passwordHash strictly in the server-only auth store (never in PlatformSnapshot)
+  authUsersStore.set(normalizedEmail, {
+    uid,
+    email: normalizedEmail,
+    nameBn: trimmedName,
+    ...(cleanedPhone ? { phone: cleanedPhone } : {}),
+    role: 'citizen',
+    passwordHash: params.passwordHash,
+    createdAt: timestamp.toISOString(),
+  });
+
+  // Always force role: 'citizen' on public user record
+  const created = addRecord('users', {
+    uid,
+    email: normalizedEmail,
+    name: trimmedName,
+    nameBn: trimmedName,
+    ...(cleanedPhone ? { phone: cleanedPhone } : {}),
+    role: 'citizen',
+    isActive: true,
+    isSynthetic: false,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  });
+
+  addAuditLog({
+    actorUid: uid,
+    actorName: trimmedName,
+    actorRole: 'citizen',
+    action: 'CITIZEN_REGISTERED',
+    resourceType: 'User',
+    resourceId: uid,
+    detailsBn: `নতুন নাগরিক অ্যাকাউন্ট নিবন্ধিত হয়েছে (${normalizedEmail})।`,
+    ipHash: 'sha256:self-register',
+    tamperDigest: `digest:${timestamp.getTime().toString(36)}`,
+  });
+
+  return structuredClone(created) as unknown as UserRecord;
+}
+
 export async function getPlatformSnapshot(): Promise<PlatformSnapshot> {
+  const safeUsers = (
+    structuredClone(collection('users')) as Array<Record<string, unknown>>
+  ).map((user) => {
+    const rest = { ...user };
+    delete rest.passwordHash;
+    return rest as unknown as UserRecord;
+  });
+
   return {
-    users: structuredClone(collection('users')) as unknown as UserRecord[],
+    users: safeUsers,
     roles: structuredClone(collection('roles')) as unknown as RoleRecord[],
     wards: structuredClone(collection('wards')) as unknown as WardRecord[],
     departments: structuredClone(collection('departments')) as unknown as DepartmentRecord[],

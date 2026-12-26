@@ -106,7 +106,7 @@ function normalizeTab(tab?: string): WorkspaceTab {
   if (t === 'track' || t === 'tracking') return 'track';
   if (t === 'intake' || t === 'report' || t === 'assistant') return 'intake';
   if (t === 'services') return 'services';
-  if (t === 'my_cases' || t === 'profile') return 'my_cases';
+  if (t === 'my_cases' || t === 'my-cases' || t === 'profile') return 'my_cases';
   if (t === 'about' || t === 'help' || t === 'about_help') return 'about_help';
   if (t === 'supervisor') return 'supervisor';
   if (t === 'officer') return 'officer';
@@ -841,10 +841,25 @@ export default function NagorikSathiApp({
         {/* ================================================================ */}
         {activeTab === 'my_cases' && (
           <MyCasesView
-            cases={cases}
-            reopenedCases={reopenedCases}
-            notifications={snapshot.notifications || []}
+            cases={
+              authSession?.role === 'citizen' && authSession.uid
+                ? cases.filter((c) => c.citizenUid === authSession.uid)
+                : cases
+            }
+            reopenedCases={
+              authSession?.role === 'citizen' && authSession.uid
+                ? reopenedCases.filter((c) => c.citizenUid === authSession.uid)
+                : reopenedCases
+            }
+            notifications={
+              authSession?.role === 'citizen' && authSession.uid
+                ? (snapshot.notifications || []).filter(
+                    (n) => !n.recipientUid || n.recipientUid === authSession.uid
+                  )
+                : snapshot.notifications || []
+            }
             loading={loading}
+            authSession={authSession}
             onStartNewComplaint={() => {
               setLinkedCaseNumber(null);
               setSelectedComplaintCategory(null);

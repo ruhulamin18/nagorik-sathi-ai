@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { findAuthUserByEmail } from '@/db/repository';
 import {
   SESSION_COOKIE_NAME,
   authenticateServerDemoRole,
@@ -7,10 +8,11 @@ import {
   getSessionCookieOptions,
   getSessionFromRequest,
   signSessionCookie,
+  verifyPassword,
 } from '@/lib/auth-server';
 
 const credentialsLoginSchema = z.object({
-  email: z.string().email('সঠিক ইমেইল ঠিকানা দিন।'),
+  email: z.string().trim().toLowerCase().email('সঠিক ইমেইল ঠিকানা দিন।'),
   password: z.string().min(1, 'পাসওয়ার্ড আবশ্যক।'),
 });
 
@@ -42,16 +44,39 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const session =
-      'quickDemoRole' in parsed.data
-        ? authenticateServerDemoRole(parsed.data.quickDemoRole)
-        : authenticateServerDemoUser(parsed.data.email, parsed.data.password);
+    let session = null;
+
+    if ('quickDemoRole' in parsed.data) {
+      session = authenticateServerDemoRole(parsed.data.quickDemoRole);
+    } else {
+      session = authenticateServerDemoUser(
+        parsed.data.email,
+        parsed.data.password
+      );
+      if (!session) {
+        const citizenUser = findAuthUserByEmail(parsed.data.email);
+        if (
+          citizenUser &&
+          verifyPassword(parsed.data.password, citizenUser.passwordHash)
+        ) {
+          session = {
+            uid: citizenUser.uid,
+            email: citizenUser.email,
+            role: 'citizen' as const,
+            nameBn: citizenUser.nameBn,
+            ...(citizenUser.phone ? { phone: citizenUser.phone } : {}),
+            designationBn: 'নিবন্ধিত নাগরিক',
+            loggedInAt: new Date().toISOString(),
+          };
+        }
+      }
+    }
 
     if (!session) {
       return NextResponse.json(
         {
           error:
-            'অবৈধ ইউজার আইডি অথবা পাসওয়ার্ড। অনুগ্রহ করে সঠিক তথ্য দিন অথবা পাশের ডেমো তালিকা থেকে একটি অ্যাকাউন্ট নির্বাচন করুন।',
+            'ইমেইল অথবা পাসওয়ার্ড সঠিক নয়। অনুগ্রহ করে সঠিক তথ্য দিয়ে আবার চেষ্টা করুন।',
         },
         { status: 401 }
       );
@@ -65,9 +90,17 @@ export async function POST(req: NextRequest) {
     );
     return response;
   } catch (error) {
-    console.error('POST /api/auth error:', error);
+    if (process.env.NODE_ENV !== 'production') {
+      console.error('[/api/auth]', {
+        name: error instanceof Error ? error.name : 'UnknownError',
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
     return NextResponse.json(
-      { error: 'লগইন সম্পন্ন করতে সমস্যা হয়েছে।' },
+      {
+        error:
+          'সার্ভারে সাময়িক ত্রুটি হয়েছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।',
+      },
       { status: 500 }
     );
   }

@@ -184,6 +184,35 @@ export function authenticateServerDemoUser(
   return buildSession(matched);
 }
 
+export function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+export function verifyPassword(password: string, storedHash: string): boolean {
+  const parts = storedHash.split(':');
+  if (parts.length !== 2) return false;
+  const [saltHex, derivedHex] = parts;
+  if (!saltHex || !derivedHex) return false;
+
+  try {
+    const derived = crypto.scryptSync(password, saltHex, 64);
+    const expected = Buffer.from(derivedHex, 'hex');
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+export function isReservedDemoEmail(email: string): boolean {
+  const normalized = email.trim().toLowerCase();
+  return SERVER_DEMO_ACCOUNTS.some(
+    (acc) => acc.email.toLowerCase() === normalized
+  );
+}
+
 export function authenticateServerDemoRole(
   role: string
 ): DemoAuthSession | null {

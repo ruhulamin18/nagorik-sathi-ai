@@ -1,31 +1,43 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  AlertCircle,
   ArrowLeft,
-  CheckCircle2,
+  ChevronRight,
+  Clock,
   Eye,
   EyeOff,
+  FileCheck2,
   KeyRound,
-  Lock,
+  Loader2,
   Mail,
+  Phone,
   ShieldCheck,
-  UserCheck,
+  User,
+  Users,
 } from 'lucide-react';
-import type { ActiveRole } from '@/components/nagorik/types';
+import type { ActiveRole } from '@/types/platform';
+import DemoRoleModal from '@/components/auth/DemoRoleModal';
 import {
-  DEMO_ACCOUNTS,
   fetchAuthSession,
   getPortalLabelBn,
   getPortalPathForRole,
   isProtectedRole,
   loginWithCredentials,
   loginWithDemoRole,
+  registerCitizenAccount,
   type DemoAccountInfo,
 } from '@/lib/auth';
+
+const DEMO_LOGIN_ENABLED =
+  process.env.NEXT_PUBLIC_ENABLE_DEMO_LOGIN !== 'false';
+const BD_MOBILE_REGEX = /^01[3-9]\d{8}$/;
+
+type AuthMode = 'login' | 'register';
 
 function parseTargetRole(raw: string | null): ActiveRole | null {
   if (!raw) return null;
@@ -39,20 +51,62 @@ function parseTargetRole(raw: string | null): ActiveRole | null {
   return null;
 }
 
+const TRUST_HIGHLIGHTS = [
+  {
+    icon: Users,
+    text: 'নাগরিক ও কর্মকর্তাদের জন্য আলাদা নিরাপদ কর্মক্ষেত্র',
+  },
+  {
+    icon: Clock,
+    text: 'স্বয়ংক্রিয় SLA ট্র্যাকিং ও নিষ্পত্তি তদারকি',
+  },
+  {
+    icon: FileCheck2,
+    text: 'পূর্ণাঙ্গ নিরীক্ষা লগ ও রেকর্ড সুরক্ষা',
+  },
+] as const;
+
 export default function LoginPage() {
   const router = useRouter();
+  const demoTriggerRef = useRef<HTMLButtonElement | null>(null);
+
+  const [mode, setMode] = useState<AuthMode>('login');
+  const [targetRole, setTargetRole] = useState<ActiveRole | null>(null);
+
+  // Login state
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [targetRole, setTargetRole] = useState<ActiveRole | null>(null);
-  const [selectedDemoRole, setSelectedDemoRole] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // Register state
+  const [regName, setRegName] = useState('');
+  const [regEmail, setRegEmail] = useState('');
+  const [regPhone, setRegPhone] = useState('');
+  const [regPassword, setRegPassword] = useState('');
+  const [regConfirmPassword, setRegConfirmPassword] = useState('');
+  const [showRegPassword, setShowRegPassword] = useState(false);
+  const [showRegConfirmPassword, setShowRegConfirmPassword] = useState(false);
+  const [regErrorMsg, setRegErrorMsg] = useState('');
+  const [regSubmitting, setRegSubmitting] = useState(false);
+
+  // Demo modal state
+  const [demoModalOpen, setDemoModalOpen] = useState(false);
+  const [demoLoadingRole, setDemoLoadingRole] = useState<
+    DemoAccountInfo['role'] | null
+  >(null);
+  const [demoErrorMsg, setDemoErrorMsg] = useState('');
 
   useEffect(() => {
     let active = true;
     const params = new URLSearchParams(window.location.search);
     const parsed = parseTargetRole(params.get('target'));
+    const modeParam = params.get('mode')?.toLowerCase();
+
+    if (modeParam === 'register') {
+      setMode('register');
+    }
 
     fetchAuthSession().then((existing) => {
       if (!active) return;
@@ -68,60 +122,137 @@ export default function LoginPage() {
     };
   }, [router]);
 
-  const redirectAfterLogin = (sessionRole: ActiveRole) => {
-    const destinationRole =
-      targetRole &&
-      isProtectedRole(targetRole) &&
-      (sessionRole === targetRole ||
-        (sessionRole === 'admin' &&
-          (targetRole === 'researcher' || targetRole === 'auditor')))
-        ? targetRole
-        : sessionRole;
+  const redirectAfterLogin = useCallback(
+    (sessionRole: ActiveRole) => {
+      if (sessionRole === 'citizen') {
+        router.push('/');
+        return;
+      }
 
-    router.push(getPortalPathForRole(destinationRole));
-  };
+      const destinationRole =
+        targetRole &&
+        isProtectedRole(targetRole) &&
+        (sessionRole === targetRole ||
+          (sessionRole === 'admin' &&
+            (targetRole === 'researcher' || targetRole === 'auditor')))
+          ? targetRole
+          : sessionRole;
 
-  const handleQuickDemoLogin = async (cred: DemoAccountInfo) => {
-    setEmail(cred.email);
-    setSelectedDemoRole(cred.role);
-    setErrorMsg('');
-    setSubmitting(true);
+      router.push(getPortalPathForRole(destinationRole));
+    },
+    [router, targetRole]
+  );
 
-    const { session, error } = await loginWithDemoRole(cred.role);
-    if (!session) {
-      setSubmitting(false);
-      setErrorMsg(
-        error || 'ডেমো লগইন সম্পন্ন করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।'
-      );
-      return;
-    }
+  const handleCloseDemoModal = useCallback(() => {
+    if (demoLoadingRole !== null) return;
+    setDemoModalOpen(false);
+    setDemoErrorMsg('');
+  }, [demoLoadingRole]);
 
-    redirectAfterLogin(session.role);
-  };
+  const handleQuickDemoLogin = useCallback(
+    async (account: DemoAccountInfo) => {
+      setDemoLoadingRole(account.role);
+      setDemoErrorMsg('');
 
-  const handleSubmit = async (e: React.FormEvent) => {
+      const { session, error } = await loginWithDemoRole(account.role);
+      if (!session) {
+        setDemoLoadingRole(null);
+        setDemoErrorMsg(
+          error || 'ডেমো লগইন সম্পন্ন করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।'
+        );
+        return;
+      }
+
+      redirectAfterLogin(session.role);
+    },
+    [redirectAfterLogin]
+  );
+
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
-    setSubmitting(true);
 
-    const { session, error } = await loginWithCredentials(email, password);
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !password) {
+      setErrorMsg('অনুগ্রহ করে ইমেইল এবং পাসওয়ার্ড উভয়ই প্রদান করুন।');
+      return;
+    }
+
+    setSubmitting(true);
+    const { session, error } = await loginWithCredentials(trimmedEmail, password);
     if (!session) {
       setSubmitting(false);
       setErrorMsg(
-        error ||
-          'অবৈধ ইউজার আইডি অথবা পাসওয়ার্ড। অনুগ্রহ করে সঠিক তথ্য দিন অথবা পাশের ডেমো তালিকা থেকে একটি অ্যাকাউন্ট নির্বাচন করুন।'
+        error || 'ইমেইল অথবা পাসওয়ার্ড সঠিক নয়। অনুগ্রহ করে আবার চেষ্টা করুন।'
       );
       return;
     }
 
     redirectAfterLogin(session.role);
+  };
+
+  const handleRegisterSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRegErrorMsg('');
+
+    const trimmedName = regName.trim();
+    const trimmedEmail = regEmail.trim().toLowerCase();
+    const cleanedPhone = regPhone.replace(/[\s-]/g, '');
+
+    if (trimmedName.length < 2) {
+      setRegErrorMsg('পূর্ণ নাম কমপক্ষে ২ অক্ষরের হতে হবে।');
+      return;
+    }
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setRegErrorMsg('অনুগ্রহ করে সঠিক ইমেইল ঠিকানা প্রদান করুন।');
+      return;
+    }
+    if (cleanedPhone && !BD_MOBILE_REGEX.test(cleanedPhone)) {
+      setRegErrorMsg(
+        'সঠিক বাংলাদেশি মোবাইল নম্বর দিন (যেমন: 017XXXXXXXX)।'
+      );
+      return;
+    }
+    if (regPassword.length < 6) {
+      setRegErrorMsg('পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।');
+      return;
+    }
+    if (regPassword !== regConfirmPassword) {
+      setRegErrorMsg('পাসওয়ার্ড দুটি মিলছে না।');
+      return;
+    }
+
+    setRegSubmitting(true);
+    const { session, error } = await registerCitizenAccount({
+      name: trimmedName,
+      email: trimmedEmail,
+      phone: cleanedPhone || undefined,
+      password: regPassword,
+      confirmPassword: regConfirmPassword,
+    });
+
+    if (!session) {
+      setRegSubmitting(false);
+      setRegErrorMsg(
+        error || 'নিবন্ধন সম্পন্ন করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।'
+      );
+      return;
+    }
+
+    router.push('/?tab=my_cases');
+  };
+
+  const switchMode = (nextMode: AuthMode) => {
+    setMode(nextMode);
+    setErrorMsg('');
+    setRegErrorMsg('');
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#1E293B]">
-      {/* Header */}
-      <header className="bg-white border-b border-[#E2E8F0] shadow-2xs">
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-20 flex items-center justify-between gap-4">
+    <div className="min-h-screen flex flex-col bg-civic-surface text-civic-text">
+      {/* Full-Width Edge-Aligned Minimal Top Navbar */}
+      <header className="bg-white border-b border-civic-border-soft shrink-0">
+        <div className="w-full px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           <Link
             href="/"
             aria-label="নাগরিক সাথী এআই হোমপেজ"
@@ -130,242 +261,544 @@ export default function LoginPage() {
             <Image
               src="/Images/Logo.png"
               alt="নাগরিক সাথী AI — নাগরিক সেবা সমন্বয় ও সমস্যা সমাধান প্ল্যাটফর্ম"
-              width={230}
-              height={54}
-              className="h-12 w-auto object-contain"
+              width={210}
+              height={48}
+              className="h-10 sm:h-11 w-auto object-contain"
               priority
             />
           </Link>
 
           <Link
             href="/"
-            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-sm font-semibold text-[#1E293B] transition"
+            className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-lg border border-civic-border bg-white hover:bg-civic-surface-muted text-xs sm:text-sm font-medium text-civic-text transition shrink-0"
           >
-            <ArrowLeft className="w-4 h-4 text-[#005b32]" />
-            <span>পাবলিক নাগরিক পোর্টাল</span>
+            <ArrowLeft
+              className="w-4 h-4 text-civic-primary"
+              aria-hidden="true"
+            />
+            <span>নাগরিক পোর্টাল</span>
           </Link>
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-8 sm:py-12">
-        {/* Contextual Redirect Banner */}
-        {targetRole && isProtectedRole(targetRole) && (
-          <div
-            role="status"
-            className="mb-6 rounded-xl border border-[#005b32]/25 bg-[#F3FAF5] px-4 py-3.5 flex items-start sm:items-center gap-3 text-sm text-[#004425]"
-          >
-            <ShieldCheck className="w-5 h-5 text-[#005b32] shrink-0 mt-0.5 sm:mt-0" />
-            <div>
-              <span className="font-bold">{getPortalLabelBn(targetRole)}</span>{' '}
-              পোর্টালে প্রবেশ করতে অনুগ্রহ করে আপনার প্রাতিষ্ঠানিক অ্যাকাউন্ট দিয়ে লগইন করুন।
+      {/* Centered Unified Split Card */}
+      <main className="flex-1 flex flex-col justify-center px-4 sm:px-6 lg:px-10 py-6 sm:py-8">
+        <div className="max-w-5xl w-full mx-auto">
+          {mode === 'login' && targetRole && isProtectedRole(targetRole) && (
+            <div
+              role="status"
+              className="mb-4 rounded-xl border border-civic-primary/25 bg-civic-primary-soft/80 px-4 py-3 flex items-center gap-2.5 text-xs sm:text-sm text-civic-primary-dark"
+            >
+              <ShieldCheck
+                className="w-4 h-4 text-civic-primary shrink-0"
+                aria-hidden="true"
+              />
+              <span>
+                <strong>{getPortalLabelBn(targetRole)}</strong>-এ প্রবেশ করতে আপনার প্রাতিষ্ঠানিক অ্যাকাউন্ট দিয়ে লগইন করুন।
+              </span>
             </div>
-          </div>
-        )}
+          )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-          {/* Left Column: Login Form */}
-          <section
-            aria-labelledby="login-heading"
-            className="lg:col-span-6 bg-white rounded-2xl border border-[#E2E8F0] shadow-xs p-6 sm:p-8"
-          >
-            <div className="flex items-center gap-3 mb-6">
-              <div className="w-11 h-11 rounded-xl bg-[#005b32]/10 text-[#005b32] flex items-center justify-center shrink-0">
-                <Lock className="w-5 h-5" />
-              </div>
+          <div className="rounded-2xl border border-civic-border bg-white shadow-xl overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+            {/* Left Branding Panel */}
+            <aside
+              className="lg:col-span-5 relative bg-gradient-to-br from-civic-primary to-civic-primary-dark text-white px-6 py-5 sm:px-8 sm:py-6 lg:p-10 flex flex-col justify-between overflow-hidden"
+              style={{
+                backgroundImage:
+                  'radial-gradient(rgba(255,255,255,0.12) 1px, transparent 1px), linear-gradient(135deg, var(--color-civic-primary) 0%, var(--color-civic-primary-dark) 100%)',
+                backgroundSize: '20px 20px, 100% 100%',
+              }}
+            >
               <div>
-                <h1
-                  id="login-heading"
-                  className="text-xl sm:text-2xl font-bold text-[#0F172A]"
-                >
-                  প্রাতিষ্ঠানিক পোর্টাল লগইন
-                </h1>
-                <p className="text-xs sm:text-sm text-[#64748B]">
-                  হেল্পডেস্ক, বিভাগীয় কর্মকর্তা, তদারকি ও অ্যাডমিন প্রবেশাধিকার
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/25 text-[11px] font-semibold tracking-wide text-white/95">
+                  <ShieldCheck
+                    className="w-3.5 h-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>নিরাপদ নাগরিক ও প্রাতিষ্ঠানিক প্রবেশাধিকার</span>
+                </div>
+
+                <h2 className="mt-4 lg:mt-6 text-xl sm:text-2xl lg:text-[26px] font-bold leading-snug tracking-tight">
+                  একীভূত নাগরিক সেবা ব্যবস্থাপনা
+                </h2>
+                <p className="mt-2 text-xs sm:text-sm text-white/85 leading-relaxed max-w-sm">
+                  অভিযোগ দাখিল, ট্র্যাকিং, আন্তঃবিভাগীয় সমন্বয় এবং সেবার মান তদারকির জন্য নির্ধারিত সুরক্ষিত প্ল্যাটফর্ম।
                 </p>
-              </div>
-            </div>
 
-            {errorMsg && (
-              <div
-                role="alert"
-                className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
-              >
-                {errorMsg}
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className="space-y-5" noValidate>
-              <div>
-                <label
-                  htmlFor="login-email"
-                  className="block text-sm font-semibold text-[#1E293B] mb-1.5"
-                >
-                  ইউজার আইডি / ইমেইল (User ID / Email)
-                </label>
-                <div className="relative">
-                  <Mail
-                    className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                    aria-hidden="true"
-                  />
-                  <input
-                    id="login-email"
-                    name="email"
-                    type="email"
-                    autoComplete="email"
-                    required
-                    value={email}
-                    onChange={(e) => {
-                      setEmail(e.target.value);
-                      setSelectedDemoRole(null);
-                    }}
-                    placeholder="example@civic.gov.bd"
-                    aria-label="ইউজার আইডি বা ইমেইল"
-                    className="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-lg border border-[#CBD5E1] bg-white text-sm text-[#1E293B] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#005b32] focus:border-[#005b32]"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="login-password"
-                  className="block text-sm font-semibold text-[#1E293B] mb-1.5"
-                >
-                  পাসওয়ার্ড (Password)
-                </label>
-                <div className="relative">
-                  <KeyRound
-                    className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                    aria-hidden="true"
-                  />
-                  <input
-                    id="login-password"
-                    name="password"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="current-password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    aria-label="পাসওয়ার্ড"
-                    className="w-full min-h-[44px] pl-10 pr-12 py-2.5 rounded-lg border border-[#CBD5E1] bg-white text-sm text-[#1E293B] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#005b32] focus:border-[#005b32]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={
-                      showPassword ? 'পাসওয়ার্ড লুকান' : 'পাসওয়ার্ড দেখুন'
-                    }
-                    className="absolute right-1 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center rounded-md text-[#64748B] hover:text-[#1E293B] focus:outline-none focus:ring-2 focus:ring-[#005b32]"
-                  >
-                    {showPassword ? (
-                      <EyeOff className="w-4 h-4" />
-                    ) : (
-                      <Eye className="w-4 h-4" />
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full min-h-[46px] px-5 py-3 rounded-lg bg-[#005b32] hover:bg-[#004425] disabled:opacity-60 text-white font-bold text-sm shadow-xs transition flex items-center justify-center gap-2 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#005b32] cursor-pointer"
-              >
-                <UserCheck className="w-4 h-4" />
-                <span>{submitting ? 'যাচাই হচ্ছে...' : 'লগইন করুন (Login)'}</span>
-              </button>
-            </form>
-
-            <div className="mt-6 pt-5 border-t border-[#E2E8F0] text-xs text-[#64748B] flex flex-wrap items-center justify-between gap-2">
-              <span>নাগরিক অভিযোগ ও সেবা তালিকা লগইন ছাড়াই ব্যবহারযোগ্য।</span>
-              <Link
-                href="/"
-                className="font-semibold text-[#005b32] hover:underline"
-              >
-                নাগরিক পোর্টালে যান
-              </Link>
-            </div>
-          </section>
-
-          {/* Right Column: Quick Demo Login Box (no plaintext passwords in client bundle) */}
-          <aside
-            aria-labelledby="demo-credentials-heading"
-            className="lg:col-span-6 bg-white rounded-2xl border border-[#CBD5E1] shadow-xs overflow-hidden"
-          >
-            <div className="bg-[#005b32] text-white px-6 py-4 border-b border-[#004425]">
-              <h2
-                id="demo-credentials-heading"
-                className="text-base sm:text-lg font-bold flex items-center gap-2"
-              >
-                <ShieldCheck className="w-5 h-5 shrink-0" />
-                <span>Quick Demo Login (দ্রুত ডেমো প্রবেশ)</span>
-              </h2>
-              <p className="text-xs text-white/90 mt-1">
-                নিরাপত্তার জন্য পাসওয়ার্ড সার্ভারে যাচাই হয়। দ্রুত পরীক্ষার জন্য নিচের যেকোনো রোলে ক্লিক করলে সরাসরি ডেমো সেশন চালু হবে।
-              </p>
-            </div>
-
-            <div className="p-5 sm:p-6 space-y-3">
-              {DEMO_ACCOUNTS.map((cred) => {
-                const isSelected =
-                  selectedDemoRole === cred.role ||
-                  email.trim().toLowerCase() === cred.email.toLowerCase();
-                const isTarget = targetRole === cred.role;
-
-                return (
-                  <button
-                    key={cred.role}
-                    type="button"
-                    disabled={submitting}
-                    onClick={() => handleQuickDemoLogin(cred)}
-                    aria-label={`${cred.labelBn} ডেমো লগইন: ${cred.email}`}
-                    className={`w-full min-h-[44px] text-left p-4 rounded-xl border transition focus:outline-none focus:ring-2 focus:ring-[#005b32] disabled:opacity-60 cursor-pointer ${
-                      isSelected
-                        ? 'border-[#005b32] bg-[#F3FAF5] shadow-2xs'
-                        : isTarget
-                        ? 'border-[#009e3d] bg-[#F8FAFC] hover:bg-[#F3FAF5]'
-                        : 'border-[#E2E8F0] bg-[#F8FAFC] hover:border-[#005b32]/60 hover:bg-[#F3FAF5]/60'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <div className="text-sm font-bold text-[#0F172A] flex items-center gap-2 flex-wrap">
-                          <span>{cred.labelBn}</span>
-                          {isTarget && (
-                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[#005b32] text-white">
-                              নির্বাচিত পোর্টাল
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-xs text-[#64748B] mt-0.5">
-                          {cred.designationBn}
-                        </div>
-                      </div>
-                      {isSelected && (
-                        <CheckCircle2
-                          className="w-5 h-5 text-[#005b32] shrink-0"
+                <ul className="hidden lg:block mt-8 space-y-4">
+                  {TRUST_HIGHLIGHTS.map(({ icon: Icon, text }) => (
+                    <li
+                      key={text}
+                      className="flex items-start gap-3 text-sm text-white/90"
+                    >
+                      <span className="w-8 h-8 rounded-lg bg-white/12 border border-white/15 flex items-center justify-center shrink-0 mt-0.5">
+                        <Icon
+                          className="w-4 h-4 text-emerald-200"
                           aria-hidden="true"
                         />
-                      )}
+                      </span>
+                      <span className="leading-snug pt-1">{text}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="hidden lg:block pt-8 mt-8 border-t border-white/15 text-xs text-white/75">
+                ঢাকা উত্তর সিটি কর্পোরেশন • পাইলট সংস্করণ
+              </div>
+            </aside>
+
+            {/* Right Dual-Mode Auth Form Panel */}
+            <section
+              aria-labelledby="auth-heading"
+              className="lg:col-span-7 p-6 sm:p-8 lg:p-10 flex items-center"
+            >
+              <div className="max-w-[400px] w-full mx-auto">
+                {/* Accessible Segmented Tab Switch */}
+                <div
+                  role="tablist"
+                  aria-label="লগইন অথবা নাগরিক নিবন্ধন"
+                  className="grid grid-cols-2 p-1 rounded-xl bg-civic-surface-muted border border-civic-border-soft mb-5"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    id="tab-login"
+                    aria-selected={mode === 'login'}
+                    aria-controls="panel-login"
+                    onClick={() => switchMode('login')}
+                    className={`min-h-[38px] px-3 py-1.5 rounded-lg text-sm font-semibold transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-civic-primary/40 ${
+                      mode === 'login'
+                        ? 'bg-white text-civic-primary shadow-2xs border border-civic-border-soft'
+                        : 'text-civic-muted hover:text-civic-text'
+                    }`}
+                  >
+                    লগইন
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    id="tab-register"
+                    aria-selected={mode === 'register'}
+                    aria-controls="panel-register"
+                    onClick={() => switchMode('register')}
+                    className={`min-h-[38px] px-3 py-1.5 rounded-lg text-sm font-semibold transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-civic-primary/40 ${
+                      mode === 'register'
+                        ? 'bg-white text-civic-primary shadow-2xs border border-civic-border-soft'
+                        : 'text-civic-muted hover:text-civic-text'
+                    }`}
+                  >
+                    নাগরিক নিবন্ধন
+                  </button>
+                </div>
+
+                {mode === 'login' ? (
+                  <div
+                    role="tabpanel"
+                    id="panel-login"
+                    aria-labelledby="tab-login"
+                  >
+                    <div>
+                      <h1
+                        id="auth-heading"
+                        className="text-2xl font-bold text-civic-heading tracking-tight"
+                      >
+                        অ্যাকাউন্ট লগইন
+                      </h1>
+                      <p className="text-sm text-civic-muted mt-1">
+                        নাগরিক অথবা কর্মকর্তা অ্যাকাউন্ট দিয়ে প্রবেশ করুন
+                      </p>
                     </div>
 
-                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
-                      <span className="font-mono text-[#1E293B]">
-                        <strong className="font-sans text-[#475569]">Email:</strong>{' '}
-                        {cred.email}
-                      </span>
-                      <span className="text-[#005b32] font-semibold">
-                        এক ক্লিকে প্রবেশ করুন →
-                      </span>
+                    {errorMsg && (
+                      <div
+                        role="alert"
+                        className="mt-4 rounded-xl border border-red-200 bg-red-50/90 px-3.5 py-2.5 text-xs sm:text-sm text-red-700 flex items-start gap-2.5"
+                      >
+                        <AlertCircle
+                          className="w-4 h-4 text-red-600 shrink-0 mt-0.5"
+                          aria-hidden="true"
+                        />
+                        <span>{errorMsg}</span>
+                      </div>
+                    )}
+
+                    <form
+                      onSubmit={handleLoginSubmit}
+                      className="mt-5 space-y-4"
+                      noValidate
+                    >
+                      <div>
+                        <label
+                          htmlFor="login-email"
+                          className="block text-sm font-semibold text-civic-text mb-1.5"
+                        >
+                          ইমেইল
+                        </label>
+                        <div className="relative">
+                          <Mail
+                            className="w-4 h-4 text-civic-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                            aria-hidden="true"
+                          />
+                          <input
+                            id="login-email"
+                            name="email"
+                            type="email"
+                            autoComplete="email"
+                            required
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                            placeholder="name@civic.gov.bd"
+                            className="w-full min-h-[42px] pl-10 pr-4 py-2 rounded-xl border border-civic-border bg-white font-mono text-sm text-civic-text placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-civic-primary/35 focus:border-civic-primary transition"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="login-password"
+                          className="block text-sm font-semibold text-civic-text mb-1.5"
+                        >
+                          পাসওয়ার্ড
+                        </label>
+                        <div className="relative">
+                          <KeyRound
+                            className="w-4 h-4 text-civic-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                            aria-hidden="true"
+                          />
+                          <input
+                            id="login-password"
+                            name="password"
+                            type={showPassword ? 'text' : 'password'}
+                            autoComplete="current-password"
+                            required
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            placeholder="পাসওয়ার্ড লিখুন"
+                            className="w-full min-h-[42px] pl-10 pr-11 py-2 rounded-xl border border-civic-border bg-white text-sm text-civic-text placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-civic-primary/35 focus:border-civic-primary transition"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPassword((prev) => !prev)}
+                            aria-label={
+                              showPassword ? 'পাসওয়ার্ড লুকান' : 'পাসওয়ার্ড দেখুন'
+                            }
+                            className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-lg text-civic-muted hover:text-civic-text hover:bg-civic-surface-muted focus:outline-none focus:ring-2 focus:ring-civic-primary cursor-pointer"
+                          >
+                            {showPassword ? (
+                              <EyeOff className="w-4 h-4" aria-hidden="true" />
+                            ) : (
+                              <Eye className="w-4 h-4" aria-hidden="true" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={submitting}
+                        className="w-full min-h-[44px] mt-1 px-5 py-2.5 rounded-xl bg-civic-primary hover:bg-civic-primary-dark disabled:opacity-65 text-white font-semibold text-sm shadow-sm transition flex items-center justify-center gap-2 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-civic-primary cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        {submitting ? (
+                          <>
+                            <Loader2
+                              className="w-4 h-4 animate-spin"
+                              aria-hidden="true"
+                            />
+                            <span>যাচাই হচ্ছে...</span>
+                          </>
+                        ) : (
+                          <span>লগইন করুন</span>
+                        )}
+                      </button>
+                    </form>
+
+                    {DEMO_LOGIN_ENABLED && (
+                      <div className="mt-4">
+                        <div className="relative flex items-center justify-center my-4">
+                          <span
+                            className="w-full border-t border-civic-border-soft"
+                            aria-hidden="true"
+                          />
+                          <span className="bg-white px-3 text-xs text-civic-muted absolute">
+                            অথবা
+                          </span>
+                        </div>
+
+                        <button
+                          ref={demoTriggerRef}
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => {
+                            setDemoErrorMsg('');
+                            setDemoModalOpen(true);
+                          }}
+                          className="w-full min-h-[42px] px-4 py-2 rounded-xl border border-civic-primary/30 bg-civic-primary-soft/50 hover:bg-civic-primary-soft text-civic-primary-dark text-sm font-semibold transition flex items-center justify-between gap-2 focus:outline-none focus:ring-2 focus:ring-civic-primary cursor-pointer disabled:opacity-60"
+                        >
+                          <span className="flex items-center gap-2">
+                            <Users
+                              className="w-4 h-4 text-civic-primary shrink-0"
+                              aria-hidden="true"
+                            />
+                            <span>ডেমো অ্যাকাউন্টে প্রবেশ করুন</span>
+                          </span>
+                          <ChevronRight
+                            className="w-4 h-4 text-civic-primary shrink-0"
+                            aria-hidden="true"
+                          />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div
+                    role="tabpanel"
+                    id="panel-register"
+                    aria-labelledby="tab-register"
+                  >
+                    <div>
+                      <h1
+                        id="auth-heading"
+                        className="text-2xl font-bold text-civic-heading tracking-tight"
+                      >
+                        নাগরিক নিবন্ধন
+                      </h1>
+                      <p className="text-sm text-civic-muted mt-1">
+                        নতুন নাগরিক অ্যাকাউন্ট তৈরি করে অভিযোগ ও সেবা পরিচালনা করুন
+                      </p>
                     </div>
-                  </button>
-                );
-              })}
-            </div>
-          </aside>
+
+                    {regErrorMsg && (
+                      <div
+                        role="alert"
+                        className="mt-4 rounded-xl border border-red-200 bg-red-50/90 px-3.5 py-2.5 text-xs sm:text-sm text-red-700 flex items-start gap-2.5"
+                      >
+                        <AlertCircle
+                          className="w-4 h-4 text-red-600 shrink-0 mt-0.5"
+                          aria-hidden="true"
+                        />
+                        <span>{regErrorMsg}</span>
+                      </div>
+                    )}
+
+                    <form
+                      onSubmit={handleRegisterSubmit}
+                      className="mt-4 space-y-3"
+                      noValidate
+                    >
+                      <div>
+                        <label
+                          htmlFor="reg-name"
+                          className="block text-xs sm:text-sm font-semibold text-civic-text mb-1"
+                        >
+                          পূর্ণ নাম
+                        </label>
+                        <div className="relative">
+                          <User
+                            className="w-4 h-4 text-civic-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                            aria-hidden="true"
+                          />
+                          <input
+                            id="reg-name"
+                            name="name"
+                            type="text"
+                            autoComplete="name"
+                            required
+                            value={regName}
+                            onChange={(e) => setRegName(e.target.value)}
+                            placeholder="আপনার পূর্ণ নাম"
+                            className="w-full min-h-[40px] pl-10 pr-4 py-2 rounded-xl border border-civic-border bg-white text-sm text-civic-text placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-civic-primary/35 focus:border-civic-primary transition"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="reg-email"
+                          className="block text-xs sm:text-sm font-semibold text-civic-text mb-1"
+                        >
+                          ইমেইল
+                        </label>
+                        <div className="relative">
+                          <Mail
+                            className="w-4 h-4 text-civic-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                            aria-hidden="true"
+                          />
+                          <input
+                            id="reg-email"
+                            name="email"
+                            type="email"
+                            autoComplete="email"
+                            required
+                            value={regEmail}
+                            onChange={(e) => setRegEmail(e.target.value)}
+                            placeholder="you@example.com"
+                            className="w-full min-h-[40px] pl-10 pr-4 py-2 rounded-xl border border-civic-border bg-white font-mono text-sm text-civic-text placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-civic-primary/35 focus:border-civic-primary transition"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="reg-phone"
+                          className="block text-xs sm:text-sm font-semibold text-civic-text mb-1"
+                        >
+                          মোবাইল নম্বর (ঐচ্ছিক)
+                        </label>
+                        <div className="relative">
+                          <Phone
+                            className="w-4 h-4 text-civic-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                            aria-hidden="true"
+                          />
+                          <input
+                            id="reg-phone"
+                            name="phone"
+                            type="tel"
+                            autoComplete="tel"
+                            value={regPhone}
+                            onChange={(e) => setRegPhone(e.target.value)}
+                            placeholder="017XXXXXXXX"
+                            className="w-full min-h-[40px] pl-10 pr-4 py-2 rounded-xl border border-civic-border bg-white font-mono text-sm text-civic-text placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-civic-primary/35 focus:border-civic-primary transition"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="reg-password"
+                          className="block text-xs sm:text-sm font-semibold text-civic-text mb-1"
+                        >
+                          পাসওয়ার্ড
+                        </label>
+                        <div className="relative">
+                          <KeyRound
+                            className="w-4 h-4 text-civic-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                            aria-hidden="true"
+                          />
+                          <input
+                            id="reg-password"
+                            name="password"
+                            type={showRegPassword ? 'text' : 'password'}
+                            autoComplete="new-password"
+                            required
+                            value={regPassword}
+                            onChange={(e) => setRegPassword(e.target.value)}
+                            placeholder="কমপক্ষে ৬ অক্ষর"
+                            className="w-full min-h-[40px] pl-10 pr-11 py-2 rounded-xl border border-civic-border bg-white text-sm text-civic-text placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-civic-primary/35 focus:border-civic-primary transition"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowRegPassword((prev) => !prev)}
+                            aria-label={
+                              showRegPassword
+                                ? 'পাসওয়ার্ড লুকান'
+                                : 'পাসওয়ার্ড দেখুন'
+                            }
+                            className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-lg text-civic-muted hover:text-civic-text hover:bg-civic-surface-muted focus:outline-none focus:ring-2 focus:ring-civic-primary cursor-pointer"
+                          >
+                            {showRegPassword ? (
+                              <EyeOff className="w-4 h-4" aria-hidden="true" />
+                            ) : (
+                              <Eye className="w-4 h-4" aria-hidden="true" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="reg-confirm-password"
+                          className="block text-xs sm:text-sm font-semibold text-civic-text mb-1"
+                        >
+                          পাসওয়ার্ড নিশ্চিত করুন
+                        </label>
+                        <div className="relative">
+                          <KeyRound
+                            className="w-4 h-4 text-civic-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                            aria-hidden="true"
+                          />
+                          <input
+                            id="reg-confirm-password"
+                            name="confirmPassword"
+                            type={showRegConfirmPassword ? 'text' : 'password'}
+                            autoComplete="new-password"
+                            required
+                            value={regConfirmPassword}
+                            onChange={(e) =>
+                              setRegConfirmPassword(e.target.value)
+                            }
+                            placeholder="পাসওয়ার্ড পুনরায় লিখুন"
+                            className="w-full min-h-[40px] pl-10 pr-11 py-2 rounded-xl border border-civic-border bg-white text-sm text-civic-text placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-civic-primary/35 focus:border-civic-primary transition"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setShowRegConfirmPassword((prev) => !prev)
+                            }
+                            aria-label={
+                              showRegConfirmPassword
+                                ? 'নিশ্চিত পাসওয়ার্ড লুকান'
+                                : 'নিশ্চিত পাসওয়ার্ড দেখুন'
+                            }
+                            className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-lg text-civic-muted hover:text-civic-text hover:bg-civic-surface-muted focus:outline-none focus:ring-2 focus:ring-civic-primary cursor-pointer"
+                          >
+                            {showRegConfirmPassword ? (
+                              <EyeOff className="w-4 h-4" aria-hidden="true" />
+                            ) : (
+                              <Eye className="w-4 h-4" aria-hidden="true" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={regSubmitting}
+                        className="w-full min-h-[44px] mt-1 px-5 py-2.5 rounded-xl bg-civic-primary hover:bg-civic-primary-dark disabled:opacity-65 text-white font-semibold text-sm shadow-sm transition flex items-center justify-center gap-2 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-civic-primary cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        {regSubmitting ? (
+                          <>
+                            <Loader2
+                              className="w-4 h-4 animate-spin"
+                              aria-hidden="true"
+                            />
+                            <span>নিবন্ধন হচ্ছে...</span>
+                          </>
+                        ) : (
+                          <span>নিবন্ধন করুন</span>
+                        )}
+                      </button>
+                    </form>
+                  </div>
+                )}
+
+                {/* Polished Bottom Footer Note */}
+                <div className="mt-5 pt-4 border-t border-civic-border-soft text-xs text-civic-muted text-center flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5">
+                  <span>সাধারণ নাগরিক? লগইন ছাড়াই অভিযোগ ও সেবা দেখুন</span>
+                  <Link
+                    href="/"
+                    className="text-civic-primary hover:underline font-medium whitespace-nowrap"
+                  >
+                    নাগরিক পোর্টালে যান
+                  </Link>
+                </div>
+              </div>
+            </section>
+          </div>
         </div>
       </main>
+
+      {DEMO_LOGIN_ENABLED && (
+        <DemoRoleModal
+          open={demoModalOpen}
+          onClose={handleCloseDemoModal}
+          onSelectRole={handleQuickDemoLogin}
+          loadingRole={demoLoadingRole}
+          errorMsg={demoErrorMsg}
+          targetRole={targetRole}
+          triggerRef={demoTriggerRef}
+        />
+      )}
     </div>
   );
 }

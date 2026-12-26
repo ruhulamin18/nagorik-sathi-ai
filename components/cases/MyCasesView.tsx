@@ -5,11 +5,14 @@ import { Bell, RotateCcw, User } from 'lucide-react';
 import type { CaseRecord, NotificationRecord } from '@/components/nagorik/types';
 import { PageHeader, StatusBadge } from '@/components/nagorik/design-system';
 
+import type { DemoAuthSession } from '@/lib/auth';
+
 interface MyCasesViewProps {
   cases: CaseRecord[];
   reopenedCases: CaseRecord[];
   notifications: NotificationRecord[];
   loading: boolean;
+  authSession?: DemoAuthSession | null;
   onStartNewComplaint: () => void;
   onTrackCase: (caseNumber: string) => void;
 }
@@ -19,9 +22,21 @@ export default function MyCasesView({
   reopenedCases,
   notifications,
   loading,
+  authSession,
   onStartNewComplaint,
   onTrackCase,
 }: MyCasesViewProps) {
+  const isRegisteredCitizen = authSession?.role === 'citizen';
+  const displayName = isRegisteredCitizen
+    ? authSession.nameBn
+    : 'জনাব আব্দুর রহিম';
+  const displaySubtitle = isRegisteredCitizen
+    ? authSession.designationBn || 'নিবন্ধিত নাগরিক'
+    : 'নিবন্ধিত নাগরিক • ওয়ার্ড নং ০২ (কাজীপাড়া)';
+  const displayPhone = isRegisteredCitizen
+    ? authSession.phone || 'প্রদান করা হয়নি'
+    : '০১৭১১-০০০১০১';
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -32,7 +47,7 @@ export default function MyCasesView({
           <button
             type="button"
             onClick={onStartNewComplaint}
-            className="px-4 py-2 rounded-md bg-civic-primary hover:bg-civic-primary-dark text-white text-xs font-bold"
+            className="px-4 py-2 rounded-md bg-civic-primary hover:bg-civic-primary-dark text-white text-xs font-bold cursor-pointer"
           >
             নতুন অভিযোগ জমা দিন
           </button>
@@ -42,22 +57,28 @@ export default function MyCasesView({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div className="bg-white border border-civic-border-soft rounded-lg p-5 space-y-3">
           <div className="flex items-center gap-3 border-b border-civic-border-soft pb-3">
-            <div className="w-10 h-10 rounded-full bg-civic-primary text-white flex items-center justify-center">
+            <div className="w-10 h-10 rounded-full bg-civic-primary text-white flex items-center justify-center shrink-0">
               <User className="w-5 h-5" />
             </div>
-            <div>
-              <h3 className="text-sm font-bold text-civic-text">
-                জনাব আব্দুর রহিম
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-civic-text truncate">
+                {displayName}
               </h3>
-              <p className="text-xs text-civic-muted">
-                নিবন্ধিত নাগরিক • ওয়ার্ড নং ০২ (কাজীপাড়া)
+              <p className="text-xs text-civic-muted truncate">
+                {displaySubtitle}
               </p>
             </div>
           </div>
           <div className="text-xs space-y-1.5 text-civic-text">
+            {isRegisteredCitizen && (
+              <div className="truncate">
+                <span className="text-civic-muted">ইমেইল:</span>{' '}
+                <span className="font-mono">{authSession.email}</span>
+              </div>
+            )}
             <div>
               <span className="text-civic-muted">যোগাযোগ নম্বর:</span>{' '}
-              ০১৭১১-০০০১০১
+              <span className="font-mono">{displayPhone}</span>
             </div>
             <div>
               <span className="text-civic-muted">বিজ্ঞপ্তি মাধ্যম:</span> ওয়েব
@@ -138,6 +159,25 @@ export default function MyCasesView({
                     </td>
                   </tr>
                 ))
+              )}
+              {!loading && cases.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="py-10 px-4 text-center">
+                    <p className="text-sm font-semibold text-civic-text">
+                      আপনার এখনো কোনো অভিযোগ দাখিল করা হয়নি।
+                    </p>
+                    <p className="text-xs text-civic-muted mt-1">
+                      যেকোনো নাগরিক সমস্যার সমাধান পেতে এখনই নতুন অভিযোগ জমা দিন।
+                    </p>
+                    <button
+                      type="button"
+                      onClick={onStartNewComplaint}
+                      className="mt-4 px-4 py-2 rounded-md bg-civic-primary hover:bg-civic-primary-dark text-white text-xs font-bold transition cursor-pointer"
+                    >
+                      নতুন অভিযোগ জমা দিন
+                    </button>
+                  </td>
+                </tr>
               )}
               {cases.map((c) => (
                 <tr key={c.caseNumber} className="hover:bg-civic-surface">
