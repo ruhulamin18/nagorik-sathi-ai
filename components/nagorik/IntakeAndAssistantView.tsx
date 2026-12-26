@@ -25,6 +25,8 @@ interface IntakeAndAssistantViewProps {
   activeRole: ActiveRole;
   linkedCaseNumber?: string | null;
   initialCategory?: string | null;
+  citizenName?: string;
+  citizenPhone?: string;
   onCaseCreated: (caseNumber: string, updatedSnapshot: PlatformSnapshot) => void;
 }
 
@@ -72,6 +74,8 @@ export default function IntakeAndAssistantView({
   activeRole,
   linkedCaseNumber,
   initialCategory,
+  citizenName: authenticatedCitizenName,
+  citizenPhone: authenticatedCitizenPhone,
   onCaseCreated,
 }: IntakeAndAssistantViewProps) {
   const [title, setTitle] = useState(initialCategory ?? '');
@@ -90,6 +94,12 @@ export default function IntakeAndAssistantView({
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
   const [uploadedImageDataUrl, setUploadedImageDataUrl] = useState<string | null>(null);
   const [draftSavedNotice, setDraftSavedNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (activeRole !== 'citizen') return;
+    if (authenticatedCitizenName) setCitizenName(authenticatedCitizenName);
+    setCitizenPhone(authenticatedCitizenPhone || '');
+  }, [activeRole, authenticatedCitizenName, authenticatedCitizenPhone]);
 
   const [pipelineResult, setPipelineResult] = useState<any | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);

@@ -124,6 +124,31 @@ export function hasExistingUserEmail(email: string): boolean {
   );
 }
 
+export function updateCitizenProfile(params: {
+  uid: string;
+  nameBn: string;
+  phone: string;
+  wardId: string;
+  contactPreference: string;
+}): boolean {
+  const user = collection('users').find((item) => text(item, 'uid') === params.uid);
+  if (!user || text(user, 'role') !== 'citizen') return false;
+  if (!collection('wards').some((item) => text(item, 'wardId') === params.wardId)) return false;
+  user.name = params.nameBn;
+  user.nameBn = params.nameBn;
+  user.phone = params.phone;
+  user.wardId = params.wardId;
+  user.contactPreference = params.contactPreference;
+  user.updatedAt = now();
+  for (const account of authUsersStore.values()) {
+    if (account.uid === params.uid) {
+      account.nameBn = params.nameBn;
+      account.phone = params.phone;
+    }
+  }
+  return true;
+}
+
 export function createCitizenUser(params: {
   name: string;
   email: string;

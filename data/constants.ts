@@ -140,6 +140,12 @@ export const STATUS_META: Record<string, StatusMeta> = {
   Pending: { labelBn: 'অপেক্ষমাণ', variant: 'neutral' },
 };
 
+export const CITIZEN_SUPPORT = {
+  complaintHotline: '১৬১০৬',
+  nationalService: '৩৩৩',
+  emergency: '৯৯৯',
+} as const;
+
 const BN_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
 
 export function toBanglaNumber(value: number | string): string {

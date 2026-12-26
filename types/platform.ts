@@ -79,6 +79,7 @@ export interface UserRecord extends BaseRecord {
   name: string;
   nameBn: string;
   phone?: string;
+  contactPreference?: string;
   role: ActiveRole | string;
   departmentId?: string;
   wardId?: string;

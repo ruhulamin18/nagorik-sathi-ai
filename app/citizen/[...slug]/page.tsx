@@ -1,5 +1,5 @@
-import NagorikSathiApp from '@/components/nagorik/NagorikSathiApp';
+import { redirect } from 'next/navigation';
 
-export default function CitizenPortalRoutes() {
-  return <NagorikSathiApp initialTab="track" initialRole="citizen" />;
+export default function LegacyCitizenRoute() {
+  redirect('/citizen');
 }

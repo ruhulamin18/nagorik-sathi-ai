@@ -7,7 +7,7 @@ import type { DemoAuthSession } from './auth';
 export const SESSION_COOKIE_NAME = 'nagorik_sathi_session';
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 12; // 12 hours
 
-type DemoRoleKey = Exclude<ActiveRole, 'citizen' | 'researcher' | 'auditor'>;
+type DemoRoleKey = Exclude<ActiveRole, 'researcher' | 'auditor'>;
 
 interface ServerDemoAccount {
   role: DemoRoleKey;
@@ -20,6 +20,13 @@ interface ServerDemoAccount {
 const DEMO_PASSWORD = process.env.DEMO_PORTAL_PASSWORD || 'demo123';
 
 const SERVER_DEMO_ACCOUNTS: ServerDemoAccount[] = [
+  {
+    role: 'citizen',
+    email: 'citizen@civic.gov.bd',
+    password: DEMO_PASSWORD,
+    actorNameBn: WORKSPACE_LABELS.citizen.actorNameBn,
+    designationBn: WORKSPACE_LABELS.citizen.designationBn,
+  },
   {
     role: 'ward_desk',
     email: 'helpdesk@civic.gov.bd',
@@ -125,6 +132,7 @@ export function verifySessionCookie(
       return null;
     }
     return {
+      ...(typeof parsed.uid === 'string' ? { uid: parsed.uid } : {}),
       email: parsed.email,
       role: parsed.role,
       nameBn: parsed.nameBn,
@@ -155,6 +163,7 @@ export function getSessionCookieOptions(maxAge = SESSION_MAX_AGE_SECONDS) {
 
 function buildSession(account: ServerDemoAccount): DemoAuthSession {
   return {
+    ...(account.role === 'citizen' ? { uid: 'demo-citizen-01' } : {}),
     email: account.email,
     role: account.role,
     nameBn: account.actorNameBn,

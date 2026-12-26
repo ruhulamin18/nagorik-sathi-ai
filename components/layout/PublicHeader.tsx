@@ -4,6 +4,7 @@ import React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { LogIn, LogOut } from 'lucide-react';
+import { UserRound } from 'lucide-react';
 import type { WorkspaceTab } from '@/components/nagorik/types';
 import type { DemoAuthSession } from '@/lib/auth';
 import { getDynamicImageSrc } from '@/components/nagorik/design-system';
@@ -60,7 +61,9 @@ export default function PublicHeader({
 
         {/* Center: Text-Only Navigation Links (No Icons, No Duplicate CTA) */}
         <nav className="hidden lg:flex items-center gap-1">
-          {publicNavLinks.map((item) => {
+          {(authSession?.role === 'citizen'
+            ? publicNavLinks.filter((item) => ['home', 'services', 'about_help'].includes(item.id)).slice(0, 3)
+            : publicNavLinks).map((item) => {
             const isActive = activeTab === item.id;
             return (
               <button
@@ -83,14 +86,18 @@ export default function PublicHeader({
         <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
           {authSession ? (
             <div className="flex items-center gap-2 shrink-0">
-              <button
+              {authSession.role === 'citizen' ? <Link
+                href="/citizen"
+                title={authSession.designationBn}
+                className="hidden sm:inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-civic-primary/20 bg-civic-primary-soft/70 px-2.5 py-1.5 text-xs font-semibold text-civic-primary-dark hover:bg-civic-primary-soft"
+              ><UserRound className="h-4 w-4" aria-hidden="true" /><span>আমার ড্যাশবোর্ড</span></Link> : <button
                 type="button"
                 onClick={() => onSelectTab('my_cases')}
                 title={authSession.designationBn}
                 className="hidden sm:inline-flex items-center max-w-[140px] truncate px-2.5 py-1.5 rounded-md bg-civic-primary-soft/70 border border-civic-primary/20 text-xs font-semibold text-civic-primary-dark hover:bg-civic-primary-soft transition cursor-pointer"
               >
                 <span className="truncate">{authSession.nameBn}</span>
-              </button>
+              </button>}
               <button
                 type="button"
                 onClick={onLogout}

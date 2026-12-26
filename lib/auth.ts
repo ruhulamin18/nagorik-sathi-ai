@@ -2,7 +2,7 @@ import type { ActiveRole } from '@/types/platform';
 import { WORKSPACE_LABELS } from '@/data/constants';
 
 export interface DemoAccountInfo {
-  role: Exclude<ActiveRole, 'citizen' | 'researcher' | 'auditor'>;
+  role: Exclude<ActiveRole, 'researcher' | 'auditor'>;
   email: string;
   labelBn: string;
   roleTitleBn: string;
@@ -29,6 +29,14 @@ export interface CitizenRegisterInput {
 }
 
 export const DEMO_ACCOUNTS: DemoAccountInfo[] = [
+  {
+    role: 'citizen',
+    email: 'citizen@civic.gov.bd',
+    labelBn: WORKSPACE_LABELS.citizen.portalLabelBn,
+    roleTitleBn: WORKSPACE_LABELS.citizen.roleTitleBn,
+    actorNameBn: WORKSPACE_LABELS.citizen.actorNameBn,
+    designationBn: WORKSPACE_LABELS.citizen.designationBn,
+  },
   {
     role: 'ward_desk',
     email: 'helpdesk@civic.gov.bd',
@@ -98,6 +106,8 @@ export function getPortalPathForRole(role: ActiveRole): string {
       return '/research/overview';
     case 'auditor':
       return '/admin/audit';
+    case 'citizen':
+      return '/citizen';
     default:
       return '/';
   }

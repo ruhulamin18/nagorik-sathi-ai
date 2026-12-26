@@ -12,7 +12,7 @@ import {
 import { runTenStepComplaintPipeline } from '@/lib/ai-pipeline';
 import { getPublicImagesManifest } from '@/lib/image-manifest';
 import { getSessionFromRequest } from '@/lib/auth-server';
-import type { ActiveRole } from '@/types/platform';
+import type { ActiveRole, PlatformSnapshot } from '@/types/platform';
 
 const createCasePayloadSchema = z.object({
   title: z.string().min(1, 'অভিযোগের শিরোনাম আবশ্যক।'),
@@ -136,10 +136,41 @@ function requireRoles(req: NextRequest, allowedRoles: ActiveRole[]) {
   return { session, errorResponse: null };
 }
 
+function scopeSnapshotToCitizen(snapshot: PlatformSnapshot, uid: string): PlatformSnapshot {
+  const ownCases = snapshot.cases.filter((item) => item.citizenUid === uid);
+  const ownCaseNumbers = new Set(ownCases.map((item) => item.caseNumber));
+  const ownUsers = snapshot.users.filter((item) => item.uid === uid).map((user) => {
+    const safe = { ...user } as typeof user & { passwordHash?: unknown };
+    delete safe.passwordHash;
+    return safe;
+  });
+  return {
+    ...snapshot,
+    users: ownUsers,
+    cases: ownCases,
+    caseTasks: snapshot.caseTasks.filter((item) => ownCaseNumbers.has(item.caseNumber)),
+    caseEvents: snapshot.caseEvents.filter((item) => ownCaseNumbers.has(item.caseNumber)),
+    evidence: snapshot.evidence.filter((item) => ownCaseNumbers.has(item.caseNumber)),
+    routingReviews: snapshot.routingReviews.filter((item) => ownCaseNumbers.has(item.caseNumber)),
+    duplicateCandidates: snapshot.duplicateCandidates.filter((item) => ownCaseNumbers.has(item.primaryCaseNumber)),
+    feedbackAppeals: snapshot.feedbackAppeals.filter((item) => item.citizenUid === uid && ownCaseNumbers.has(item.caseNumber)),
+    notifications: snapshot.notifications.filter((item) => item.recipientRole === 'citizen' && item.recipientUid === uid && Boolean(item.caseNumber && ownCaseNumbers.has(item.caseNumber))),
+    auditLogs: [],
+    integrationLogs: [],
+    researchEvaluations: [],
+  };
+}
+
 export async function GET(req: NextRequest) {
   try {
     const session = getSessionFromRequest(req);
     const snapshot = await getPlatformSnapshot();
+    if (session?.role === 'citizen') {
+      return NextResponse.json({
+        ...scopeSnapshotToCitizen(snapshot, session.uid || ''),
+        imageVersions: getPublicImagesManifest(),
+      });
+    }
     const isStaff =
       session !== null &&
       ['ward_desk', 'officer', 'supervisor', 'admin', 'researcher', 'auditor'].includes(
@@ -168,6 +199,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       ...snapshot,
       users: sanitizedUsers,
+      cases: isStaff
+        ? snapshot.cases
+        : snapshot.cases.map((item) => ({ ...item, citizenPhone: '' })),
+      notifications: isStaff ? snapshot.notifications : [],
       imageVersions,
     });
   } catch (error: unknown) {
@@ -195,6 +230,10 @@ export async function POST(req: NextRequest) {
     const { action, payload } = envelopeParsed.data;
 
     if (action === 'CREATE_CASE') {
+      const session = getSessionFromRequest(req);
+      if (session && session.role !== 'citizen' && session.role !== 'ward_desk') {
+        return NextResponse.json({ error: 'এই কাজটি করার অনুমতি নেই।' }, { status: 403 });
+      }
       const parsed = createCasePayloadSchema.safeParse(payload);
       if (!parsed.success) {
         return NextResponse.json(
@@ -233,9 +272,11 @@ export async function POST(req: NextRequest) {
         normalizedDescription: pipelineResult.step2Normalization.normalizedText,
         category: data.category || pipelineResult.step3Classification.category,
         severity: data.severity || pipelineResult.step4Entities.severityClue,
-        citizenUid: data.citizenUid || 'demo-citizen-01',
-        citizenName: data.citizenName || 'আব্দুর রহিম',
-        citizenPhone: data.citizenPhone || '01711-000101',
+        citizenUid: session?.role === 'citizen' ? session.uid || '' : data.citizenUid || 'demo-citizen-01',
+        citizenName: session?.role === 'citizen' ? session.nameBn : data.citizenName || 'আব্দুর রহিম',
+        citizenPhone: session?.role === 'citizen'
+          ? snapshotBefore.users.find((user) => user.uid === session.uid)?.phone || session.phone || ''
+          : data.citizenPhone || '01711-000101',
         contactPreference: data.contactPreference || 'Web + SMS',
         submittedVia: data.submittedVia || 'Web Portal',
         wardId: data.wardId || 'WARD-03',
@@ -266,7 +307,10 @@ export async function POST(req: NextRequest) {
       });
 
       const snapshot = await getPlatformSnapshot();
-      return NextResponse.json({ createdCase, pipelineResult, snapshot });
+      const responseSnapshot = session?.role === 'citizen'
+        ? scopeSnapshotToCitizen(snapshot, session.uid || '')
+        : snapshot;
+      return NextResponse.json({ createdCase, pipelineResult, snapshot: responseSnapshot });
     }
 
     if (action === 'UPDATE_SUBTASK') {
@@ -321,6 +365,8 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'CITIZEN_FEEDBACK') {
+      const auth = requireRoles(req, ['citizen']);
+      if (auth.errorResponse || !auth.session) return auth.errorResponse!;
       const parsed = citizenFeedbackPayloadSchema.safeParse(payload);
       if (!parsed.success) {
         return NextResponse.json(
@@ -333,13 +379,17 @@ export async function POST(req: NextRequest) {
       }
 
       const data = parsed.data;
+      const owned = (await getPlatformSnapshot()).cases.some(
+        (item) => item.caseNumber === data.caseNumber && item.citizenUid === auth.session?.uid
+      );
+      if (!owned) return NextResponse.json({ error: 'এই অভিযোগটি আপনার অ্যাকাউন্টের নয়।' }, { status: 403 });
       const result = await submitCitizenFeedbackOrReopen({
         ...data,
-        citizenUid: data.citizenUid || 'demo-citizen-01',
-        citizenName: data.citizenName || 'আব্দুর রহিম',
+        citizenUid: auth.session.uid || '',
+        citizenName: auth.session.nameBn,
       });
       const snapshot = await getPlatformSnapshot();
-      return NextResponse.json({ result, snapshot });
+      return NextResponse.json({ result, snapshot: scopeSnapshotToCitizen(snapshot, auth.session.uid || '') });
     }
 
     if (action === 'ADMIN_CONFIG') {

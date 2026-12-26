@@ -125,7 +125,7 @@ export default function LoginPage() {
   const redirectAfterLogin = useCallback(
     (sessionRole: ActiveRole) => {
       if (sessionRole === 'citizen') {
-        router.push('/');
+        router.push('/citizen');
         return;
       }
 
@@ -239,7 +239,7 @@ export default function LoginPage() {
       return;
     }
 
-    router.push('/?tab=my_cases');
+    router.push('/citizen');
   };
 
   const switchMode = (nextMode: AuthMode) => {

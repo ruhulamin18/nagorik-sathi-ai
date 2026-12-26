@@ -17,7 +17,7 @@ const credentialsLoginSchema = z.object({
 });
 
 const quickDemoLoginSchema = z.object({
-  quickDemoRole: z.enum(['ward_desk', 'officer', 'supervisor', 'admin']),
+  quickDemoRole: z.enum(['citizen', 'ward_desk', 'officer', 'supervisor', 'admin']),
 });
 
 const loginRequestSchema = z.union([

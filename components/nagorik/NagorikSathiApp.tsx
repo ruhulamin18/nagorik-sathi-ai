@@ -535,7 +535,6 @@ export default function NagorikSathiApp({
     { id: 'home', label: 'হোমপেজ' },
     { id: 'track', label: 'অভিযোগ ট্র্যাকিং' },
     { id: 'services', label: 'সেবা তালিকা' },
-    { id: 'my_cases', label: 'আমার অভিযোগ ও প্রোফাইল' },
     { id: 'about_help', label: 'সহায়তা ও যোগাযোগ' },
   ];
 
@@ -584,7 +583,13 @@ export default function NagorikSathiApp({
         publicNavLinks={publicNavLinks}
         authSession={authSession}
         imageVersions={imageVersions}
-        onSelectTab={setActiveTab}
+        onSelectTab={(tab) => {
+          if (tab === 'my_cases') {
+            router.push(authSession?.role === 'citizen' ? '/citizen?section=cases' : '/login');
+            return;
+          }
+          setActiveTab(tab);
+        }}
         onStartNewComplaint={() => {
           setLinkedCaseNumber(null);
           setSelectedComplaintCategory(null);
@@ -854,7 +859,9 @@ export default function NagorikSathiApp({
             notifications={
               authSession?.role === 'citizen' && authSession.uid
                 ? (snapshot.notifications || []).filter(
-                    (n) => !n.recipientUid || n.recipientUid === authSession.uid
+                    (n) => n.recipientRole === 'citizen' &&
+                      n.recipientUid === authSession.uid &&
+                      Boolean(n.caseNumber && cases.some((item) => item.caseNumber === n.caseNumber))
                   )
                 : snapshot.notifications || []
             }
