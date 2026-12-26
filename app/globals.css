@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+@keyframes citizen-drawer-in {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+
 @theme inline {
   --color-civic-primary: #005b32;
   --color-civic-primary-dark: #004425;

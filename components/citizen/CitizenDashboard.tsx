@@ -1,39 +1,34 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowUpRight, Bell, BookOpen, BriefcaseBusiness, CheckCircle2, CircleHelp, FilePlus2, LayoutDashboard, LocateFixed, LogOut, Menu, Plus, Search, UserRound, X } from 'lucide-react';
+import { ArrowUpRight, Bell, BookOpen, BriefcaseBusiness, ChevronDown, ExternalLink, FilePlus2, LocateFixed, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Search, UserRound } from 'lucide-react';
 import type { DemoAuthSession } from '@/lib/auth';
 import type { PlatformSnapshot } from '@/components/nagorik/types';
 import { logoutAuthSession } from '@/lib/auth';
-import { CITIZEN_SUPPORT, toBanglaNumber, WORKSPACE_LABELS } from '@/data/constants';
+import { CITIZEN_SUPPORT, toBanglaNumber } from '@/data/constants';
 import CitizenComplaintWizard from '@/components/citizen/CitizenComplaintWizard';
 import CaseTrackingAndOrchestrationView from '@/components/nagorik/CaseTrackingAndOrchestrationView';
 import { StatusBadge } from '@/components/nagorik/design-system';
+import CitizenSidebar, { type CitizenSection } from '@/components/citizen/CitizenSidebar';
 
-type Section = 'overview' | 'cases' | 'submit' | 'track' | 'notifications' | 'profile' | 'help' | 'area';
-const SECTIONS: Array<{ id: Section; label: string; icon: typeof LayoutDashboard }> = [
-  { id: 'overview', label: 'ওভারভিউ', icon: LayoutDashboard },
-  { id: 'cases', label: 'আমার অভিযোগ', icon: BriefcaseBusiness },
-  { id: 'submit', label: 'নতুন অভিযোগ', icon: FilePlus2 },
-  { id: 'track', label: 'অভিযোগ ট্র্যাকিং', icon: CheckCircle2 },
-  { id: 'notifications', label: 'বিজ্ঞপ্তি ও আপডেট', icon: Bell },
-  { id: 'profile', label: 'প্রোফাইল ও সেটিংস', icon: UserRound },
-  { id: 'help', label: 'সহায়তা ও হটলাইন', icon: CircleHelp },
-  { id: 'area', label: 'এলাকাভিত্তিক সেবা', icon: LocateFixed },
-];
+const VALID_SECTIONS: CitizenSection[] = ['overview', 'cases', 'submit', 'track', 'notifications', 'profile', 'help', 'area'];
 const EMPTY_SNAPSHOT: PlatformSnapshot = {
   users: [], roles: [], wards: [], departments: [], assets: [], responsibilityRules: [], slaRules: [], services: [], governmentDocuments: [], cases: [], caseTasks: [], caseEvents: [], evidence: [], routingReviews: [], duplicateCandidates: [], feedbackAppeals: [], notifications: [], auditLogs: [], integrationLogs: [], researchEvaluations: [], lastSyncedAt: '',
 };
 
 export default function CitizenDashboard({ initialSection }: { initialSection: string }) {
   const router = useRouter();
-  const [section, setSection] = useState<Section>(SECTIONS.some((item) => item.id === initialSection) ? initialSection as Section : 'overview');
+  const [section, setSection] = useState<CitizenSection>(VALID_SECTIONS.includes(initialSection as CitizenSection) ? initialSection as CitizenSection : 'overview');
   const [session, setSession] = useState<DemoAuthSession | null>(null);
   const [snapshot, setSnapshot] = useState<PlatformSnapshot>(EMPTY_SNAPSHOT);
   const [loading, setLoading] = useState(true);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarPreferenceLoaded, setSidebarPreferenceLoaded] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [caseStatusFilter, setCaseStatusFilter] = useState<'all' | 'active' | 'resolved' | 'appeal'>('all');
   const [caseSort, setCaseSort] = useState<'newest' | 'oldest'>('newest');
@@ -43,30 +38,55 @@ export default function CitizenDashboard({ initialSection }: { initialSection: s
   const [contactPreference, setContactPreference] = useState<'Web + SMS' | 'Web Portal Only'>('Web + SMS');
   const [readNotificationIds, setReadNotificationIds] = useState<number[]>([]);
   const [loadError, setLoadError] = useState('');
-  const drawerRef = useRef<HTMLElement | null>(null);
+  const accountMenuRef = useRef<HTMLDivElement | null>(null);
+  const accountTriggerRef = useRef<HTMLButtonElement | null>(null);
 
-  useEffect(() => {
-    if (!mobileNavOpen) return;
-    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const focusables = () => Array.from(drawerRef.current?.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled])') || []);
-    focusables()[0]?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { event.preventDefault(); setMobileNavOpen(false); return; }
-      if (event.key !== 'Tab') return;
-      const items = focusables();
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (!first || !last) return;
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => { document.removeEventListener('keydown', onKeyDown); previouslyFocused?.focus(); };
-  }, [mobileNavOpen]);
   const [selectedCase, setSelectedCase] = useState('');
   const [trackingQuery, setTrackingQuery] = useState('');
   const [trackingError, setTrackingError] = useState('');
   const [selectedWardId, setSelectedWardId] = useState('');
+
+  useEffect(() => {
+    try {
+      setSidebarCollapsed(window.localStorage.getItem('nagorik_citizen_sidebar_collapsed') === 'true');
+    } catch {
+      setSidebarCollapsed(false);
+    }
+    setSidebarPreferenceLoaded(true);
+  }, []);
+  useEffect(() => {
+    if (!sidebarPreferenceLoaded) return;
+    try {
+      window.localStorage.setItem('nagorik_citizen_sidebar_collapsed', String(sidebarCollapsed));
+    } catch {
+      return;
+    }
+  }, [sidebarCollapsed, sidebarPreferenceLoaded]);
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !accountMenuRef.current?.contains(event.target)) setAccountMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      const items = Array.from(accountMenuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') || []);
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setAccountMenuOpen(false);
+        accountTriggerRef.current?.focus();
+      } else if (items.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End')) {
+        event.preventDefault();
+        const activeIndex = items.indexOf(document.activeElement as HTMLElement);
+        const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : event.key === 'ArrowDown' ? (activeIndex < 0 ? 0 : (activeIndex + 1) % items.length) : (activeIndex < 0 ? items.length - 1 : (activeIndex - 1 + items.length) % items.length);
+        items[nextIndex]?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [accountMenuOpen]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -118,14 +138,17 @@ export default function CitizenDashboard({ initialSection }: { initialSection: s
   });
   const resolvedCount = ownCases.filter((item) => item.status === 'Resolved' || item.status === 'Closed').length;
   const reopenedCount = ownCases.filter((item) => item.status === 'Reopened').length;
-  const activeCount = ownCases.length - resolvedCount;
+  const activeCount = ownCases.length - resolvedCount - reopenedCount;
   const unreadCount = snapshot.notifications.filter((item) => !item.isRead && !readNotificationIds.includes(item.id)).length;
   const recentCases = [...ownCases].sort((left, right) => new Date(right.createdAt || 0).getTime() - new Date(left.createdAt || 0).getTime()).slice(0, 4);
+  const citizenUser = snapshot.users.find((item) => item.uid === session?.uid);
+  const citizenWardName = snapshot.wards.find((item) => item.wardId === (selectedWardId || citizenUser?.wardId))?.nameBn;
 
-  const selectSection = (nextSection: Section) => {
+  const selectSection = (nextSection: CitizenSection) => {
     setSection(nextSection);
     setMobileNavOpen(false);
   };
+  const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
   const handleLogout = async () => {
     await logoutAuthSession();
     router.replace('/login');
@@ -167,34 +190,45 @@ export default function CitizenDashboard({ initialSection }: { initialSection: s
     return 10;
   };
 
-  const navButtons = SECTIONS.map(({ id, label, icon: Icon }) => (
-    <button key={id} type="button" onClick={() => selectSection(id)} aria-current={section === id ? 'page' : undefined} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-semibold transition ${section === id ? 'bg-civic-primary text-white' : 'text-civic-text hover:bg-civic-primary-soft/50'}`}>
-      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />{label}
-    </button>
-  ));
-
   return (
     <div className="min-h-screen bg-civic-surface pb-28 text-civic-text">
-      <header className="sticky top-0 z-30 border-b border-civic-border-soft bg-white/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <button type="button" className="rounded-lg p-2 hover:bg-civic-surface lg:hidden" onClick={() => setMobileNavOpen((open) => !open)} aria-label="নেভিগেশন খুলুন" aria-expanded={mobileNavOpen}><Menu className="h-5 w-5" /></button>
-            <Link href="/" className="truncate text-base font-bold text-civic-primary sm:text-lg">নাগরিক সাথী AI</Link>
-            <span className="hidden rounded-full bg-civic-primary-soft px-2.5 py-1 text-xs font-semibold text-civic-primary sm:inline-flex">নাগরিক পোর্টাল</span>
+      <header className="sticky top-0 z-30 h-16 border-b border-civic-border bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+            <button type="button" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-civic-text hover:bg-civic-surface lg:hidden" onClick={() => setMobileNavOpen(true)} aria-label="মেনু খুলুন" aria-expanded={mobileNavOpen} aria-controls="citizen-mobile-menu"><Menu className="h-5 w-5" aria-hidden="true" /></button>
+            <button type="button" className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg text-civic-muted hover:bg-civic-surface hover:text-civic-primary lg:inline-flex" onClick={() => setSidebarCollapsed((value) => !value)} aria-label={sidebarCollapsed ? 'সাইডবার বড় করুন' : 'সাইডবার ছোট করুন'} title={sidebarCollapsed ? 'সাইডবার বড় করুন' : 'সাইডবার ছোট করুন'}>{sidebarCollapsed ? <PanelLeftOpen className="h-[18px] w-[18px]" aria-hidden="true" /> : <PanelLeftClose className="h-[18px] w-[18px]" aria-hidden="true" />}</button>
+            <Link href="/citizen" aria-label="নাগরিক পোর্টাল হোম" className="shrink-0"><Image src="/Images/Logo.png" alt="নাগরিক সাথী AI" width={250} height={58} className="h-9 w-auto object-contain sm:h-10" priority /></Link>
+            <span aria-hidden="true" className="hidden h-5 w-px bg-civic-border sm:block" />
+            <span className="hidden rounded-full bg-civic-primary-soft px-2.5 py-0.5 text-[11px] font-semibold text-civic-primary sm:inline-flex">নাগরিক পোর্টাল</span>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <button type="button" onClick={() => selectSection('notifications')} aria-label={`বিজ্ঞপ্তি, অপঠিত ${unreadCount}`} className="relative rounded-lg p-2 text-civic-muted hover:bg-civic-primary-soft hover:text-civic-primary"><Bell className="h-5 w-5" />{unreadCount > 0 && <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-rose-600" />}</button>
-            <span className="hidden max-w-36 truncate text-sm font-semibold sm:inline">{session?.nameBn}</span>
-            <Link href="/" className="hidden rounded-md px-3 py-2 text-xs font-semibold text-civic-primary hover:bg-civic-primary-soft sm:inline-flex">পাবলিক পোর্টাল</Link>
-            <button type="button" onClick={() => selectSection('submit')} aria-label="নতুন অভিযোগ জানান" className="inline-flex min-h-10 items-center gap-1 rounded-md bg-civic-primary px-2.5 py-2 text-xs font-bold text-white hover:bg-civic-primary-dark"><Plus className="h-4 w-4 sm:hidden" /><span className="hidden sm:inline">নতুন অভিযোগ</span></button>
-            <button type="button" onClick={() => void handleLogout()} className="flex items-center gap-1 rounded-md border border-civic-border px-2.5 py-2 text-xs font-semibold hover:border-red-300 hover:text-red-700" aria-label="লগআউট"><LogOut className="h-4 w-4" /><span className="hidden sm:inline">লগআউট</span></button>
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+            <Link href="/" className="hidden items-center gap-1 rounded-md px-2.5 py-2 text-xs font-medium text-civic-muted hover:bg-civic-surface hover:text-civic-primary md:inline-flex">পাবলিক পোর্টাল<ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /></Link>
+            <button type="button" onClick={() => selectSection('notifications')} aria-label={`বিজ্ঞপ্তি, অপঠিত ${toBanglaNumber(unreadCount)}`} className="relative flex h-9 w-9 items-center justify-center rounded-full border border-transparent text-civic-muted hover:border-civic-border hover:bg-civic-surface hover:text-civic-primary"><Bell className="h-[18px] w-[18px]" aria-hidden="true" />{unreadCount > 0 && <span className="absolute -right-1 -top-1 flex min-h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-white bg-rose-600 px-1 text-[9px] font-bold leading-none text-white">{toBanglaNumber(unreadCount > 99 ? 99 : unreadCount)}</span>}</button>
+            <span aria-hidden="true" className="hidden h-5 w-px bg-civic-border sm:block" />
+            <div className="relative" ref={accountMenuRef}>
+              <button ref={accountTriggerRef} type="button" aria-haspopup="menu" aria-expanded={accountMenuOpen} onClick={() => setAccountMenuOpen((open) => !open)} className="flex h-10 items-center gap-2 rounded-full px-1.5 hover:bg-civic-surface focus:outline-none focus:ring-2 focus:ring-civic-primary">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-civic-primary/10 text-sm font-semibold text-civic-primary">{session?.nameBn?.trim().slice(0, 1) || 'ন'}</span>
+                <span className="hidden max-w-32 truncate text-sm font-semibold text-civic-heading sm:inline">{session?.nameBn || 'নাগরিক'}</span>
+                <ChevronDown className="hidden h-4 w-4 text-civic-muted sm:block" aria-hidden="true" />
+              </button>
+              {accountMenuOpen && <div role="menu" aria-label="নাগরিক অ্যাকাউন্ট মেনু" className="absolute right-0 top-full z-50 mt-2 w-[min(19rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-civic-border bg-white p-1.5 shadow-xl">
+                <div className="border-b border-civic-border-soft px-3 py-2.5">
+                  <div className="truncate text-sm font-semibold text-civic-heading">{session?.nameBn}</div>
+                  <div className="truncate font-mono text-xs text-civic-muted">{session?.email}</div>
+                  {citizenWardName && <div className="mt-2 inline-flex rounded-full bg-civic-primary-soft px-2 py-0.5 text-[10px] font-semibold text-civic-primary">{citizenWardName}</div>}
+                </div>
+                <button type="button" role="menuitem" onClick={() => { setAccountMenuOpen(false); selectSection('profile'); }} className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm text-civic-text hover:bg-civic-surface">আমার প্রোফাইল ও সেটিংস</button>
+                <Link href="/" role="menuitem" onClick={() => setAccountMenuOpen(false)} className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm text-civic-text hover:bg-civic-surface">পাবলিক পোর্টাল<ExternalLink className="h-3.5 w-3.5 text-civic-muted" aria-hidden="true" /></Link>
+                <div className="my-1 border-t border-civic-border-soft" />
+                <button type="button" role="menuitem" onClick={() => void handleLogout()} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-rose-700 hover:bg-rose-50"><LogOut className="h-4 w-4" aria-hidden="true" />লগআউট</button>
+              </div>}
+            </div>
           </div>
         </div>
       </header>
-      <div className="mx-auto flex max-w-[1440px] gap-6 px-4 sm:px-6">
-        <aside className="sticky top-20 hidden h-[calc(100vh-6rem)] w-60 shrink-0 flex-col gap-1 self-start border-r border-civic-border-soft py-6 pr-4 lg:flex" aria-label="নাগরিক ড্যাশবোর্ড নেভিগেশন">{navButtons}</aside>
-        {mobileNavOpen && <div className="fixed inset-0 z-40 bg-slate-900/40 lg:hidden" onClick={() => setMobileNavOpen(false)}><nav ref={drawerRef} role="dialog" aria-modal="true" aria-labelledby="citizen-mobile-menu-title" className="h-full w-72 space-y-1 overflow-y-auto bg-white p-4 shadow-xl" onClick={(event) => event.stopPropagation()}><div className="mb-3 flex items-center justify-between"><strong id="citizen-mobile-menu-title">মেনু</strong><button type="button" onClick={() => setMobileNavOpen(false)} aria-label="মেনু বন্ধ করুন"><X className="h-5 w-5" /></button></div>{navButtons}</nav></div>}
-        <main className="min-w-0 flex-1 py-5 sm:py-7" id="main-content">
+      <div className="mx-auto flex max-w-[1440px] gap-4 px-4 sm:gap-6 sm:px-6">
+        <CitizenSidebar section={section} collapsed={sidebarCollapsed} caseCount={ownCases.length} unreadCount={unreadCount} mobileOpen={mobileNavOpen} onSelect={selectSection} onCloseMobile={closeMobileNav} onLogout={() => void handleLogout()} />
+        <main className="min-w-0 flex-1 py-5 sm:py-7 lg:pr-12" id="main-content">
           {loading ? <div role="status" aria-label="ড্যাশবোর্ড লোড হচ্ছে" className="space-y-4"><div className="h-48 animate-pulse rounded-2xl bg-civic-border-soft" /><div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{Array.from({ length: 6 }, (_, index) => <div key={index} className="h-28 animate-pulse rounded-2xl bg-white" />)}</div></div> : <>
             {loadError && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"><span>{loadError}</span><button type="button" onClick={() => void loadData()} className="rounded-md border border-red-300 bg-white px-3 py-1.5 font-semibold">আবার চেষ্টা করুন</button></div>}
             {section === 'overview' && <div className="space-y-5">
@@ -206,7 +240,7 @@ export default function CitizenDashboard({ initialSection }: { initialSection: s
                 { title: 'সেবা নির্দেশিকা', desc: 'সেবা ও নাগরিক চার্টার', icon: BookOpen, action: () => router.push('/services') },
                 { title: 'বিজ্ঞপ্তি', desc: 'আপডেট ও সময়সীমা বার্তা', icon: Bell, action: () => selectSection('notifications') },
                 { title: 'আমার প্রোফাইল', desc: 'অ্যাকাউন্ট ও সেটিংস', icon: UserRound, action: () => selectSection('profile') },
-              ].map(({ title, desc, icon: Icon, action }) => <button key={title} type="button" onClick={action} className="group min-h-32 rounded-2xl border border-civic-border bg-white p-3 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-civic-primary/40 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-civic-primary"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-civic-primary-soft text-civic-primary"><Icon className="h-5 w-5" /></span><span className="mt-3 flex items-center justify-between gap-1 text-sm font-bold text-civic-heading">{title}<ArrowUpRight className="h-4 w-4 shrink-0 text-civic-muted group-hover:text-civic-primary" /></span><span className="mt-0.5 block text-[11px] text-civic-muted">{desc}</span></button>)}</div></section>
+              ].map(({ title, desc, icon: Icon, action }) => <button key={title} type="button" onClick={action} className="group min-h-[112px] rounded-xl border border-civic-border bg-white p-3.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-civic-primary/40 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-civic-primary"><span className="flex h-9 w-9 items-center justify-center rounded-lg bg-civic-primary-soft text-civic-primary"><Icon className="h-[18px] w-[18px]" /></span><span className="mt-2 flex items-center justify-between gap-1 text-[13px] font-bold text-civic-heading">{title}<ArrowUpRight className="h-4 w-4 shrink-0 text-civic-muted group-hover:text-civic-primary" /></span><span className="mt-0.5 block text-[11px] text-civic-muted">{desc}</span></button>)}</div></section>
               <section className="space-y-3"><div className="flex items-end justify-between gap-2"><div><div className="text-[11px] font-bold tracking-wide text-civic-muted">সাম্প্রতিক কার্যক্রম</div><h2 className="text-lg font-bold text-civic-heading">আমার সাম্প্রতিক অভিযোগসমূহ</h2></div><button type="button" onClick={() => selectSection('cases')} className="text-xs font-bold text-civic-primary">সবগুলো দেখুন ({toBanglaNumber(ownCases.length)}) →</button></div>{recentCases.length ? <div className="grid gap-3 lg:grid-cols-2">{recentCases.map((item) => { const progress = getCaseProgress(item.caseNumber, item.status); return <article key={item.caseNumber} className="rounded-2xl border border-civic-border bg-white p-4 shadow-sm transition hover:shadow-md"><div className="flex items-start justify-between gap-2"><span className="rounded-md bg-civic-surface px-2 py-1 font-mono text-xs font-bold text-civic-primary">#{item.caseNumber}</span><div className="flex flex-wrap justify-end gap-1"><span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${item.severity === 'High' || item.severity === 'Emergency' ? 'bg-amber-100 text-amber-900' : item.severity === 'Medium' ? 'bg-orange-100 text-orange-900' : 'bg-sky-100 text-sky-900'}`}>{item.severity === 'High' ? 'উচ্চ' : item.severity === 'Emergency' ? 'জরুরি' : item.severity === 'Medium' ? 'মাঝারি' : 'সাধারণ'}</span><StatusBadge status={item.status} /></div></div><h3 className="mt-3 line-clamp-2 font-bold text-civic-heading">{item.title}</h3><div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-civic-muted"><span className="inline-flex items-center gap-1"><LocateFixed className="h-3.5 w-3.5" />{item.landmark || snapshot.wards.find((ward) => ward.wardId === item.wardId)?.nameBn || item.wardId}</span><span>{item.createdAt ? toBanglaNumber(new Date(item.createdAt).toLocaleDateString('bn-BD')) : ''}</span></div><div className="mt-4"><div className="mb-1 flex justify-between text-xs"><span>কার্যক্রমের অগ্রগতি</span><span className="font-semibold">{toBanglaNumber(progress)}%</span></div><div className="h-2 overflow-hidden rounded-full bg-civic-surface-muted"><div className="h-full rounded-full bg-civic-primary transition-all" style={{ width: `${progress}%` }} /></div></div><button type="button" onClick={() => { setSelectedCase(item.caseNumber); selectSection('track'); }} className="mt-4 flex w-full items-center justify-between border-t border-civic-border-soft pt-3 text-xs font-bold text-civic-primary">টাইমলাইন ও সমাধানের প্রমাণ <ArrowUpRight className="h-4 w-4" /></button></article>; })}</div> : <div className="rounded-2xl border border-dashed border-civic-border bg-white p-8 text-center"><BriefcaseBusiness className="mx-auto h-8 w-8 text-civic-primary" /><h3 className="mt-2 font-bold">আপনার প্রথম অভিযোগ জমা দিন</h3><p className="mt-1 text-sm text-civic-muted">জমা দেওয়ার পর এখানেই অগ্রগতি দেখতে পারবেন।</p><button type="button" onClick={() => selectSection('submit')} className="mt-4 rounded-lg bg-civic-primary px-4 py-2 font-bold text-white">নতুন অভিযোগ জানান</button></div>}</section>
             </div>}
             {section === 'cases' && <section className="space-y-4"><div className="flex flex-wrap items-end justify-between gap-3"><div><h1 className="text-xl font-bold">আমার অভিযোগ</h1><p className="text-sm text-civic-muted">আপনার অ্যাকাউন্টের {toBanglaNumber(ownCases.length)}টি অভিযোগ।</p></div><label className="text-xs font-semibold">ক্রম<input type="checkbox" checked={caseSort === 'oldest'} onChange={(event) => setCaseSort(event.target.checked ? 'oldest' : 'newest')} className="ml-2 accent-civic-primary" />পুরোনো আগে</label></div><label className="block"><span className="sr-only">অভিযোগ খুঁজুন</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="নম্বর, শিরোনাম বা ওয়ার্ড দিয়ে খুঁজুন" className="w-full rounded-lg border border-civic-border bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-civic-primary" /></label><div className="flex flex-wrap gap-2">{([['all', 'সব'], ['active', 'চলমান'], ['resolved', 'সমাধানকৃত'], ['appeal', 'আপিল']] as const).map(([value, label]) => <button key={value} type="button" onClick={() => setCaseStatusFilter(value)} aria-pressed={caseStatusFilter === value} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${caseStatusFilter === value ? 'border-civic-primary bg-civic-primary text-white' : 'border-civic-border bg-white text-civic-text'}`}>{label}</button>)}</div><div className="overflow-hidden rounded-xl border border-civic-border-soft bg-white">{filteredCases.length ? filteredCases.map((item) => <article key={item.caseNumber} className="flex flex-wrap items-center justify-between gap-3 border-b border-civic-border-soft p-4 last:border-b-0"><div><div className="font-semibold">{item.title}</div><div className="mt-1 flex flex-wrap gap-2 text-xs text-civic-muted"><span className="font-mono">{item.caseNumber}</span><span>{item.category}</span><span>{item.primaryDepartmentId}</span>{item.createdAt && <span>{toBanglaNumber(new Date(item.createdAt).toLocaleDateString('bn-BD'))}</span>}<span>{item.isOverdue ? 'সময়সীমা পেরিয়েছে' : `সময়সীমা ${toBanglaNumber(item.slaHours)} ঘণ্টা`}</span></div></div><div className="flex items-center gap-3"><StatusBadge status={item.status} /><button type="button" onClick={() => { setSelectedCase(item.caseNumber); selectSection('track'); }} className="rounded border border-civic-border px-3 py-1.5 text-xs font-semibold text-civic-primary">বিস্তারিত</button></div></article>) : <div className="p-8 text-center"><p className="font-semibold">কোনো অভিযোগ পাওয়া যায়নি</p><button type="button" onClick={() => selectSection('submit')} className="mt-3 rounded-md bg-civic-primary px-4 py-2 text-sm font-bold text-white">নতুন অভিযোগ জমা দিন</button></div>}</div></section>}
