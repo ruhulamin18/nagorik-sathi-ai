@@ -106,26 +106,6 @@ export async function getPlatformSnapshot(): Promise<PlatformSnapshot> {
   };
 }
 
-export async function getOrCreateFirebaseUser(uid: string, email: string, name?: string) {
-  const existing = collection('users').find((user) => text(user, 'uid') === uid);
-  if (existing) {
-    existing.email = email;
-    return structuredClone(existing);
-  }
-
-  const displayName = name || email.split('@')[0];
-  return addRecord('users', {
-    uid,
-    email,
-    name: displayName,
-    nameBn: `${displayName} (যাচাইকৃত ব্যবহারকারী)`,
-    role: 'citizen',
-    wardId: 'WARD-03',
-    isSynthetic: false,
-    createdAt: now(),
-  });
-}
-
 export async function createNewComplaintCase(payload: {
   title: string;
   originalDescription: string;

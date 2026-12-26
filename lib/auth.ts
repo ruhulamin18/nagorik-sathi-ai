@@ -1,10 +1,9 @@
 import type { ActiveRole } from '@/types/platform';
 import { WORKSPACE_LABELS } from '@/data/constants';
 
-export interface DemoCredential {
+export interface DemoAccountInfo {
   role: Exclude<ActiveRole, 'citizen' | 'researcher' | 'auditor'>;
   email: string;
-  password: string;
   labelBn: string;
   roleTitleBn: string;
   actorNameBn: string;
@@ -19,13 +18,10 @@ export interface DemoAuthSession {
   loggedInAt: string;
 }
 
-export const AUTH_STORAGE_KEY = 'nagorik_sathi_demo_session';
-
-export const DEMO_CREDENTIALS: DemoCredential[] = [
+export const DEMO_ACCOUNTS: DemoAccountInfo[] = [
   {
     role: 'ward_desk',
     email: 'helpdesk@civic.gov.bd',
-    password: 'demo123',
     labelBn: WORKSPACE_LABELS.ward_desk.portalLabelBn,
     roleTitleBn: WORKSPACE_LABELS.ward_desk.roleTitleBn,
     actorNameBn: WORKSPACE_LABELS.ward_desk.actorNameBn,
@@ -34,7 +30,6 @@ export const DEMO_CREDENTIALS: DemoCredential[] = [
   {
     role: 'officer',
     email: 'officer@civic.gov.bd',
-    password: 'demo123',
     labelBn: WORKSPACE_LABELS.officer.portalLabelBn,
     roleTitleBn: WORKSPACE_LABELS.officer.roleTitleBn,
     actorNameBn: WORKSPACE_LABELS.officer.actorNameBn,
@@ -43,7 +38,6 @@ export const DEMO_CREDENTIALS: DemoCredential[] = [
   {
     role: 'supervisor',
     email: 'supervisor@civic.gov.bd',
-    password: 'demo123',
     labelBn: WORKSPACE_LABELS.supervisor.portalLabelBn,
     roleTitleBn: WORKSPACE_LABELS.supervisor.roleTitleBn,
     actorNameBn: WORKSPACE_LABELS.supervisor.actorNameBn,
@@ -52,7 +46,6 @@ export const DEMO_CREDENTIALS: DemoCredential[] = [
   {
     role: 'admin',
     email: 'admin@civic.gov.bd',
-    password: 'demo123',
     labelBn: WORKSPACE_LABELS.admin.portalLabelBn,
     roleTitleBn: WORKSPACE_LABELS.admin.roleTitleBn,
     actorNameBn: WORKSPACE_LABELS.admin.actorNameBn,
@@ -74,7 +67,7 @@ export function isProtectedRole(role: ActiveRole): boolean {
 }
 
 export function getPortalLabelBn(role: ActiveRole): string {
-  const matched = DEMO_CREDENTIALS.find((c) => c.role === role);
+  const matched = DEMO_ACCOUNTS.find((c) => c.role === role);
   if (matched) return matched.labelBn;
   if (role === 'researcher') return 'গবেষণা ও মূল্যায়ন পোর্টাল (Research)';
   if (role === 'auditor') return 'নিরীক্ষা পোর্টাল (Auditor)';
@@ -100,59 +93,6 @@ export function getPortalPathForRole(role: ActiveRole): string {
   }
 }
 
-export function getAuthSession(): DemoAuthSession | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = window.localStorage.getItem(AUTH_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as DemoAuthSession;
-    if (!parsed || !parsed.email || !parsed.role) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-export function setAuthSession(session: DemoAuthSession): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
-  } catch {
-    // Ignore storage quota errors in restricted environments
-  }
-}
-
-export function clearAuthSession(): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.removeItem(AUTH_STORAGE_KEY);
-  } catch {
-    // Ignore storage errors
-  }
-}
-
-export function authenticateDemoUser(
-  email: string,
-  password: string
-): DemoAuthSession | null {
-  const normalizedEmail = email.trim().toLowerCase();
-  const matched = DEMO_CREDENTIALS.find(
-    (cred) =>
-      cred.email.toLowerCase() === normalizedEmail &&
-      cred.password === password
-  );
-
-  if (!matched) return null;
-
-  return {
-    email: matched.email,
-    role: matched.role,
-    nameBn: matched.actorNameBn,
-    designationBn: matched.designationBn,
-    loggedInAt: new Date().toISOString(),
-  };
-}
-
 export function isAuthorizedForRole(
   session: DemoAuthSession | null,
   targetRole: ActiveRole
@@ -167,4 +107,89 @@ export function isAuthorizedForRole(
     return true;
   }
   return false;
+}
+
+export async function fetchAuthSession(): Promise<DemoAuthSession | null> {
+  try {
+    const res = await fetch('/api/auth', {
+      method: 'GET',
+      credentials: 'include',
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { session?: DemoAuthSession | null };
+    return data.session ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function loginWithCredentials(
+  email: string,
+  password: string
+): Promise<{ session: DemoAuthSession | null; error?: string }> {
+  try {
+    const res = await fetch('/api/auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ email, password }),
+    });
+    const data = (await res.json()) as {
+      session?: DemoAuthSession;
+      error?: string;
+    };
+    if (!res.ok || !data.session) {
+      return {
+        session: null,
+        error: data.error || 'লগইন সম্পন্ন করতে সমস্যা হয়েছে।',
+      };
+    }
+    return { session: data.session };
+  } catch {
+    return {
+      session: null,
+      error: 'সার্ভারের সাথে সংযোগ স্থাপন করা যায়নি।',
+    };
+  }
+}
+
+export async function loginWithDemoRole(
+  role: DemoAccountInfo['role']
+): Promise<{ session: DemoAuthSession | null; error?: string }> {
+  try {
+    const res = await fetch('/api/auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ quickDemoRole: role }),
+    });
+    const data = (await res.json()) as {
+      session?: DemoAuthSession;
+      error?: string;
+    };
+    if (!res.ok || !data.session) {
+      return {
+        session: null,
+        error: data.error || 'ডেমো লগইন সম্পন্ন করতে সমস্যা হয়েছে।',
+      };
+    }
+    return { session: data.session };
+  } catch {
+    return {
+      session: null,
+      error: 'সার্ভারের সাথে সংযোগ স্থাপন করা যায়নি।',
+    };
+  }
+}
+
+export async function logoutAuthSession(): Promise<void> {
+  try {
+    await fetch('/api/auth', {
+      method: 'DELETE',
+      credentials: 'include',
+    });
+  } catch {
+    // Ignore network errors during logout cleanup
+  }
 }

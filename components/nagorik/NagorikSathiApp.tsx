@@ -36,8 +36,8 @@ import {
 } from 'lucide-react';
 import type { PlatformSnapshot, ActiveRole, WorkspaceTab } from './types';
 import {
-  clearAuthSession,
-  getAuthSession,
+  fetchAuthSession,
+  logoutAuthSession,
   isAuthorizedForRole,
   isProtectedRole,
   type DemoAuthSession,
@@ -263,18 +263,18 @@ export default function NagorikSathiApp({
 
   useEffect(() => {
     let active = true;
-    const session = getAuthSession();
     const params = new URLSearchParams(window.location.search);
     const urlRole = params.get('role');
     const effectiveRole = urlRole ? normalizeRole(urlRole) : normalizeRole(initialRole);
 
-    if (isProtectedRole(effectiveRole) && !isAuthorizedForRole(session, effectiveRole)) {
-      router.replace(`/login?target=${effectiveRole}`);
-      return;
-    }
-
-    Promise.resolve().then(() => {
+    fetchAuthSession().then((session) => {
       if (!active) return;
+
+      if (isProtectedRole(effectiveRole) && !isAuthorizedForRole(session, effectiveRole)) {
+        router.replace(`/login?target=${effectiveRole}`);
+        return;
+      }
+
       setAuthSessionState(session);
       if (isProtectedRole(effectiveRole)) {
         setActiveRole(effectiveRole);
@@ -295,8 +295,8 @@ export default function NagorikSathiApp({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleLogout = useCallback(() => {
-    clearAuthSession();
+  const handleLogout = useCallback(async () => {
+    await logoutAuthSession();
     setAuthSessionState(null);
     setActiveRole('citizen');
     setActiveTab('home');
@@ -307,9 +307,9 @@ export default function NagorikSathiApp({
     }
   }, [router]);
 
-  const handleRoleSwitch = (newRole: ActiveRole) => {
+  const handleRoleSwitch = async (newRole: ActiveRole) => {
     if (isProtectedRole(newRole)) {
-      const latestSession = getAuthSession();
+      const latestSession = await fetchAuthSession();
       setAuthSessionState(latestSession);
       if (!isAuthorizedForRole(latestSession, newRole)) {
         router.push(`/login?target=${newRole}`);

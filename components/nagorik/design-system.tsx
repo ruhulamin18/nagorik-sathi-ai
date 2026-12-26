@@ -19,7 +19,7 @@ import {
   Building2,
 } from 'lucide-react';
 import type { ActiveRole } from './types';
-import { clearAuthSession } from '@/lib/auth';
+import { logoutAuthSession } from '@/lib/auth';
 
 /**
  * Dynamic Image URL Resolver & Live File Watcher Hook
@@ -480,11 +480,12 @@ export function InstitutionalAppShell({
             <button
               type="button"
               onClick={() => {
-                clearAuthSession();
-                onRoleChange('citizen');
-                if (typeof window !== 'undefined' && window.location.pathname !== '/') {
-                  window.location.href = '/';
-                }
+                void logoutAuthSession().finally(() => {
+                  onRoleChange('citizen');
+                  if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+                    window.location.href = '/';
+                  }
+                });
               }}
               aria-label="লগআউট করুন (Logout)"
               title="লগআউট করুন ও নাগরিক পোর্টালে ফিরুন"

@@ -17,14 +17,14 @@ import {
 } from 'lucide-react';
 import type { ActiveRole } from '@/components/nagorik/types';
 import {
-  DEMO_CREDENTIALS,
-  authenticateDemoUser,
-  getAuthSession,
+  DEMO_ACCOUNTS,
+  fetchAuthSession,
   getPortalLabelBn,
   getPortalPathForRole,
   isProtectedRole,
-  setAuthSession,
-  type DemoCredential,
+  loginWithCredentials,
+  loginWithDemoRole,
+  type DemoAccountInfo,
 } from '@/lib/auth';
 
 function parseTargetRole(raw: string | null): ActiveRole | null {
@@ -53,17 +53,14 @@ export default function LoginPage() {
     let active = true;
     const params = new URLSearchParams(window.location.search);
     const parsed = parseTargetRole(params.get('target'));
-    const existing = getAuthSession();
 
-    if (existing && parsed && existing.role === parsed) {
-      router.replace(getPortalPathForRole(parsed));
-      return;
-    }
-
-    Promise.resolve().then(() => {
-      if (active) {
-        setTargetRole(parsed);
+    fetchAuthSession().then((existing) => {
+      if (!active) return;
+      if (existing && parsed && existing.role === parsed) {
+        router.replace(getPortalPathForRole(parsed));
+        return;
       }
+      setTargetRole(parsed);
     });
 
     return () => {
@@ -71,38 +68,53 @@ export default function LoginPage() {
     };
   }, [router]);
 
-  const handleDemoFill = (cred: DemoCredential) => {
-    setEmail(cred.email);
-    setPassword(cred.password);
-    setSelectedDemoRole(cred.role);
-    setErrorMsg('');
+  const redirectAfterLogin = (sessionRole: ActiveRole) => {
+    const destinationRole =
+      targetRole &&
+      isProtectedRole(targetRole) &&
+      (sessionRole === targetRole ||
+        (sessionRole === 'admin' &&
+          (targetRole === 'researcher' || targetRole === 'auditor')))
+        ? targetRole
+        : sessionRole;
+
+    router.push(getPortalPathForRole(destinationRole));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleQuickDemoLogin = async (cred: DemoAccountInfo) => {
+    setEmail(cred.email);
+    setSelectedDemoRole(cred.role);
     setErrorMsg('');
     setSubmitting(true);
 
-    const session = authenticateDemoUser(email, password);
+    const { session, error } = await loginWithDemoRole(cred.role);
     if (!session) {
       setSubmitting(false);
       setErrorMsg(
-        'অবৈধ ইউজার আইডি অথবা পাসওয়ার্ড। অনুগ্রহ করে সঠিক তথ্য দিন অথবা পাশের ডেমো তালিকা থেকে একটি অ্যাকাউন্ট নির্বাচন করুন।'
+        error || 'ডেমো লগইন সম্পন্ন করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।'
       );
       return;
     }
 
-    setAuthSession(session);
-    const destinationRole =
-      targetRole &&
-      isProtectedRole(targetRole) &&
-      (session.role === targetRole ||
-        (session.role === 'admin' &&
-          (targetRole === 'researcher' || targetRole === 'auditor')))
-        ? targetRole
-        : session.role;
+    redirectAfterLogin(session.role);
+  };
 
-    router.push(getPortalPathForRole(destinationRole));
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setSubmitting(true);
+
+    const { session, error } = await loginWithCredentials(email, password);
+    if (!session) {
+      setSubmitting(false);
+      setErrorMsg(
+        error ||
+          'অবৈধ ইউজার আইডি অথবা পাসওয়ার্ড। অনুগ্রহ করে সঠিক তথ্য দিন অথবা পাশের ডেমো তালিকা থেকে একটি অ্যাকাউন্ট নির্বাচন করুন।'
+      );
+      return;
+    }
+
+    redirectAfterLogin(session.role);
   };
 
   return (
@@ -219,7 +231,7 @@ export default function LoginPage() {
                   htmlFor="login-password"
                   className="block text-sm font-semibold text-[#1E293B] mb-1.5"
                 >
-                  পাসওয়ার্ড (Password)
+                  পাসওয়ার্ড (Password)
                 </label>
                 <div className="relative">
                   <KeyRound
@@ -235,14 +247,14 @@ export default function LoginPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
-                    aria-label="পাসওয়ার্ড"
+                    aria-label="পাসওয়ার্ড"
                     className="w-full min-h-[44px] pl-10 pr-12 py-2.5 rounded-lg border border-[#CBD5E1] bg-white text-sm text-[#1E293B] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#005b32] focus:border-[#005b32]"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
                     aria-label={
-                      showPassword ? 'পাসওয়ার্ড লুকান' : 'পাসওয়ার্ড দেখুন'
+                      showPassword ? 'পাসওয়ার্ড লুকান' : 'পাসওয়ার্ড দেখুন'
                     }
                     className="absolute right-1 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center rounded-md text-[#64748B] hover:text-[#1E293B] focus:outline-none focus:ring-2 focus:ring-[#005b32]"
                   >
@@ -261,7 +273,7 @@ export default function LoginPage() {
                 className="w-full min-h-[46px] px-5 py-3 rounded-lg bg-[#005b32] hover:bg-[#004425] disabled:opacity-60 text-white font-bold text-sm shadow-xs transition flex items-center justify-center gap-2 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#005b32] cursor-pointer"
               >
                 <UserCheck className="w-4 h-4" />
-                <span>লগইন করুন (Login)</span>
+                <span>{submitting ? 'যাচাই হচ্ছে...' : 'লগইন করুন (Login)'}</span>
               </button>
             </form>
 
@@ -276,7 +288,7 @@ export default function LoginPage() {
             </div>
           </section>
 
-          {/* Right Column: Demo ID Information Box */}
+          {/* Right Column: Quick Demo Login Box (no plaintext passwords in client bundle) */}
           <aside
             aria-labelledby="demo-credentials-heading"
             className="lg:col-span-6 bg-white rounded-2xl border border-[#CBD5E1] shadow-xs overflow-hidden"
@@ -287,15 +299,15 @@ export default function LoginPage() {
                 className="text-base sm:text-lg font-bold flex items-center gap-2"
               >
                 <ShieldCheck className="w-5 h-5 shrink-0" />
-                <span>Demo ID Information (ডেমো লগইন তথ্য)</span>
+                <span>Quick Demo Login (দ্রুত ডেমো প্রবেশ)</span>
               </h2>
               <p className="text-xs text-white/90 mt-1">
-                দ্রুত পরীক্ষার জন্য নিচের যেকোনো একটি রোলে ক্লিক করলে ইউজার আইডি ও পাসওয়ার্ড স্বয়ংক্রিয়ভাবে পূরণ হবে।
+                নিরাপত্তার জন্য পাসওয়ার্ড সার্ভারে যাচাই হয়। দ্রুত পরীক্ষার জন্য নিচের যেকোনো রোলে ক্লিক করলে সরাসরি ডেমো সেশন চালু হবে।
               </p>
             </div>
 
             <div className="p-5 sm:p-6 space-y-3">
-              {DEMO_CREDENTIALS.map((cred) => {
+              {DEMO_ACCOUNTS.map((cred) => {
                 const isSelected =
                   selectedDemoRole === cred.role ||
                   email.trim().toLowerCase() === cred.email.toLowerCase();
@@ -305,9 +317,10 @@ export default function LoginPage() {
                   <button
                     key={cred.role}
                     type="button"
-                    onClick={() => handleDemoFill(cred)}
-                    aria-label={`${cred.labelBn} ডেমো তথ্য পূরণ করুন: ${cred.email}`}
-                    className={`w-full min-h-[44px] text-left p-4 rounded-xl border transition focus:outline-none focus:ring-2 focus:ring-[#005b32] cursor-pointer ${
+                    disabled={submitting}
+                    onClick={() => handleQuickDemoLogin(cred)}
+                    aria-label={`${cred.labelBn} ডেমো লগইন: ${cred.email}`}
+                    className={`w-full min-h-[44px] text-left p-4 rounded-xl border transition focus:outline-none focus:ring-2 focus:ring-[#005b32] disabled:opacity-60 cursor-pointer ${
                       isSelected
                         ? 'border-[#005b32] bg-[#F3FAF5] shadow-2xs'
                         : isTarget
@@ -337,14 +350,13 @@ export default function LoginPage() {
                       )}
                     </div>
 
-                    <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono">
-                      <span className="text-[#1E293B]">
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
+                      <span className="font-mono text-[#1E293B]">
                         <strong className="font-sans text-[#475569]">Email:</strong>{' '}
                         {cred.email}
                       </span>
-                      <span className="text-[#1E293B]">
-                        <strong className="font-sans text-[#475569]">Password:</strong>{' '}
-                        {cred.password}
+                      <span className="text-[#005b32] font-semibold">
+                        এক ক্লিকে প্রবেশ করুন →
                       </span>
                     </div>
                   </button>
