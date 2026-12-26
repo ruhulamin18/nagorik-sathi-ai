@@ -36,7 +36,7 @@ export default function PublicHeader({
 }: PublicHeaderProps) {
   return (
     <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-civic-border-soft shadow-2xs">
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-20 flex items-center justify-between gap-4">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
         {/* Left Side: Official Logo.png Image */}
         <button
           type="button"
@@ -52,7 +52,7 @@ export default function PublicHeader({
             alt="নাগরিক সাথী AI — নাগরিক সেবা সমন্বয় ও সমস্যা সমাধান প্ল্যাটফর্ম"
             width={250}
             height={58}
-            className="h-12 sm:h-14 w-auto object-contain"
+            className="h-10 sm:h-11 w-auto object-contain"
             priority
             referrerPolicy="no-referrer"
           />
@@ -67,7 +67,7 @@ export default function PublicHeader({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectTab(item.id)}
-                className={`px-4 py-2.5 rounded-md text-sm font-bold transition relative ${
+                className={`px-3.5 py-2 rounded-md text-sm font-bold transition relative ${
                   isActive
                     ? 'text-civic-primary bg-civic-primary/8 after:content-[""] after:absolute after:bottom-0 after:left-3 after:right-3 after:h-0.5 after:bg-civic-primary'
                     : 'text-civic-text hover:text-civic-primary hover:bg-civic-surface'
@@ -87,7 +87,7 @@ export default function PublicHeader({
               onClick={onLogout}
               aria-label="লগআউট করুন (Logout)"
               title={`${authSession.nameBn} — লগআউট করুন`}
-              className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-md border border-civic-border bg-white hover:bg-red-50 hover:border-red-300 hover:text-red-700 text-civic-text text-xs sm:text-sm font-bold transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-md border border-civic-border bg-white hover:bg-red-50 hover:border-red-300 hover:text-red-700 text-civic-text text-xs sm:text-sm font-bold transition cursor-pointer"
             >
               <LogOut className="w-4 h-4 shrink-0" />
               <span>লগআউট</span>
@@ -96,7 +96,7 @@ export default function PublicHeader({
             <Link
               href="/login"
               aria-label="প্রাতিষ্ঠানিক লগইন (Login)"
-              className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-md border border-civic-primary/30 bg-[#F3FAF5] hover:bg-civic-primary text-civic-primary hover:text-white text-xs sm:text-sm font-bold transition"
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-md border border-civic-primary/30 bg-[#F3FAF5] hover:bg-civic-primary text-civic-primary hover:text-white text-xs sm:text-sm font-bold transition"
             >
               <LogIn className="w-4 h-4 shrink-0" />
               <span>লগইন</span>
@@ -106,7 +106,7 @@ export default function PublicHeader({
           <button
             type="button"
             onClick={onStartNewComplaint}
-            className={`min-h-[44px] px-5 py-2.5 rounded-md text-xs sm:text-sm font-bold transition cursor-pointer ${
+            className={`min-h-[38px] px-4 py-1.5 rounded-md text-xs sm:text-sm font-bold transition cursor-pointer ${
               activeTab === 'intake'
                 ? 'bg-civic-primary-dark text-white ring-2 ring-civic-primary/30'
                 : 'bg-civic-primary hover:bg-civic-primary-dark text-white'
@@ -118,7 +118,7 @@ export default function PublicHeader({
       </div>
 
       {/* Mobile Text-Only Navigation Bar */}
-      <div className="lg:hidden bg-civic-surface border-t border-civic-border-soft px-4 py-2 flex items-center gap-2 overflow-x-auto">
+      <div className="lg:hidden bg-civic-surface border-t border-civic-border-soft px-4 py-1.5 flex items-center gap-2 overflow-x-auto">
         {publicNavLinks.map((item) => {
           const isActive = activeTab === item.id;
           return (

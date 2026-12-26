@@ -554,10 +554,10 @@ export default function NagorikSathiApp({
       />
 
       {/* Top Institutional Utility Bar (#005b32) */}
-      <div className="relative z-30 bg-[#005b32] text-white text-xs border-b border-[#004425]">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 min-h-10 py-1.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="inline-block w-2 h-2 rounded-full bg-white shrink-0" />
+      <div className="relative z-30 bg-civic-primary text-white text-[11px] border-b border-civic-primary-dark">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 min-h-7 py-1 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="inline-block w-1.5 h-1.5 rounded-full bg-white shrink-0" />
             <span className="font-medium text-white truncate">
               গণপ্রজাতন্ত্রী বাংলাদেশ সরকার • ঢাকা উত্তর সিটি কর্পোরেশন (DNCC) • নাগরিক সেবা বাতায়ন
             </span>
@@ -568,7 +568,7 @@ export default function NagorikSathiApp({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <span className="inline-flex items-center px-2.5 py-1 rounded bg-[#004425] border border-white/25 text-xs font-semibold text-white">
+            <span className="inline-flex items-center px-2 py-0.5 rounded bg-civic-primary-dark border border-white/25 text-[11px] font-semibold text-white leading-tight">
               নাগরিক পোর্টাল (Citizen Portal)
             </span>
           </div>
