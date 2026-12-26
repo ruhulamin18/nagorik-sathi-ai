@@ -438,7 +438,7 @@ export default function FloatingControls() {
       </div>
 
       {/* Bottom-Right AI Support Circular-to-Pill Expandable Button & Chat Drawer */}
-      <div className="fixed bottom-6 right-6 z-[60] flex flex-col items-end gap-3 pointer-events-none">
+      <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-[60] flex flex-col items-end gap-3 pointer-events-none">
         {chatOpen && (
           <div
             role="dialog"

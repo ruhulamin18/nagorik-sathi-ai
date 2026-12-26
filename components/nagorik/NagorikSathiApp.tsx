@@ -166,6 +166,36 @@ export default function NagorikSathiApp({
   const [activeRole, setActiveRole] = useState<ActiveRole>(() =>
     normalizeRole(initialRole)
   );
+
+  // Sync citizen navigation tab with URL query param (?tab=...) so refreshes and shared links open the right tab
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const urlTab = params.get('tab');
+    if (urlTab && activeRole === 'citizen') {
+      const normalized = normalizeTab(urlTab);
+      if (normalized !== activeTab) {
+        Promise.resolve().then(() => setActiveTab(normalized));
+      }
+    }
+    // Run only once on mount to hydrate ?tab=...
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || activeRole !== 'citizen') return;
+    const url = new URL(window.location.href);
+    const currentParam = url.searchParams.get('tab');
+    if (activeTab === 'home') {
+      if (currentParam !== null) {
+        url.searchParams.delete('tab');
+        window.history.replaceState({}, '', url.pathname + (url.search ? url.search : ''));
+      }
+    } else if (currentParam !== activeTab) {
+      url.searchParams.set('tab', activeTab);
+      window.history.replaceState({}, '', url.pathname + url.search);
+    }
+  }, [activeTab, activeRole]);
   const [selectedCaseNumber, setSelectedCaseNumber] = useState<string>(
     initialCaseNumber || 'NS-2026-1001'
   );
@@ -747,29 +777,16 @@ export default function NagorikSathiApp({
                       অভিযোগ জমা দিন এবং সমাধানের অগ্রগতি দেখুন।
                     </p>
 
-                    {/* Primary & Secondary CTA Buttons */}
+                    {/* Secondary CTA Button (primary CTA lives once in the right complaint card) */}
                     <div className="flex flex-wrap items-center gap-3 pt-1">
                       <button
                         type="button"
-                        onClick={() => {
-                          setLinkedCaseNumber(null);
-                          setSelectedComplaintCategory(null);
-                          setActiveTab('intake');
-                        }}
-                        className="px-4 py-2.5 rounded-lg bg-[#005b32] hover:bg-[#004D2A] text-white font-bold text-xs sm:text-sm transition-colors flex items-center gap-2 shadow-xs cursor-pointer"
-                      >
-                        <PenLine className="w-4 h-4 shrink-0" />
-                        <span>নতুন অভিযোগ জমা দিন</span>
-                        <ArrowRight className="w-4 h-4 shrink-0" />
-                      </button>
-
-                      <button
-                        type="button"
                         onClick={() => setActiveTab('track')}
-                        className="px-4 py-2.5 rounded-lg bg-white/95 hover:bg-[#E8F5EC] text-[#004D2A] border border-[#005b32]/40 font-bold text-xs sm:text-sm transition-colors flex items-center gap-2 shadow-2xs cursor-pointer"
+                        className="px-4 py-2.5 rounded-lg bg-white/95 hover:bg-civic-primary-soft text-civic-primary-dark border border-civic-primary/40 font-bold text-xs sm:text-sm transition-colors flex items-center gap-2 shadow-2xs cursor-pointer"
                       >
-                        <Search className="w-4 h-4 text-[#005b32] shrink-0" />
+                        <Search className="w-4 h-4 text-civic-primary shrink-0" />
                         <span>অভিযোগ ট্র্যাকিং করুন</span>
+                        <ArrowRight className="w-4 h-4 shrink-0" />
                       </button>
                     </div>
                   </div>
@@ -1220,7 +1237,35 @@ export default function NagorikSathiApp({
                       <th className="py-3 px-4 text-right">পদক্ষেপ</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E2E8F0] text-xs">
+                  <tbody className="divide-y divide-civic-border-soft text-xs">
+                    {loading && cases.length === 0 && (
+                      Array.from({ length: 5 }).map((_, idx) => (
+                        <tr key={`home-skel-${idx}`} className="animate-pulse">
+                          <td className="py-3.5 px-4">
+                            <div className="h-3.5 w-24 bg-slate-200 rounded mb-1.5" />
+                            <div className="h-2.5 w-16 bg-slate-100 rounded" />
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <div className="h-3.5 w-48 bg-slate-200 rounded mb-1.5" />
+                            <div className="h-2.5 w-32 bg-slate-100 rounded" />
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <div className="h-3.5 w-28 bg-slate-200 rounded mb-1.5" />
+                            <div className="h-2.5 w-24 bg-slate-100 rounded" />
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <div className="h-3.5 w-20 bg-slate-200 rounded mb-1.5" />
+                            <div className="h-2.5 w-20 bg-slate-100 rounded" />
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <div className="h-6 w-20 bg-slate-200 rounded-full" />
+                          </td>
+                          <td className="py-3.5 px-4 text-right">
+                            <div className="h-7 w-16 bg-slate-200 rounded inline-block" />
+                          </td>
+                        </tr>
+                      ))
+                    )}
                     {cases.slice(0, 8).map((c: any) => {
                       const dept = (snapshot.departments || []).find(
                         (d) => d.deptId === c.primaryDepartmentId
@@ -1579,7 +1624,29 @@ export default function NagorikSathiApp({
                       <th className="py-3 px-4 text-right">প্রতিক্রিয়া / আপিল</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E2E8F0] text-xs">
+                  <tbody className="divide-y divide-civic-border-soft text-xs">
+                    {loading && cases.length === 0 && (
+                      Array.from({ length: 4 }).map((_, idx) => (
+                        <tr key={`my-skel-${idx}`} className="animate-pulse">
+                          <td className="py-3.5 px-4">
+                            <div className="h-3.5 w-24 bg-slate-200 rounded" />
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <div className="h-3.5 w-44 bg-slate-200 rounded mb-1.5" />
+                            <div className="h-2.5 w-28 bg-slate-100 rounded" />
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <div className="h-3.5 w-20 bg-slate-200 rounded" />
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <div className="h-6 w-20 bg-slate-200 rounded-full" />
+                          </td>
+                          <td className="py-3.5 px-4 text-right">
+                            <div className="h-7 w-32 bg-slate-200 rounded inline-block" />
+                          </td>
+                        </tr>
+                      ))
+                    )}
                     {cases.map((c: any) => (
                       <tr key={c.caseNumber} className="hover:bg-[#F8FAFC]">
                         <td className="py-3.5 px-4 font-mono font-bold text-[#005b32]">
@@ -1888,10 +1955,10 @@ export default function NagorikSathiApp({
         </div>
       </footer>
 
-      {/* Floating Bottom-to-Top Button at Bottom Right (#005b32): Circular icon with hover label */}
+      {/* Floating Bottom-to-Top Button at Bottom Right (civic-primary): stacked cleanly above AI Support on mobile */}
       {showScrollTop && (
-        <div className="group fixed bottom-22 right-6 z-40 flex items-center">
-          <span className="pointer-events-none mr-2.5 px-3 py-1.5 rounded-full bg-[#005b32] text-white text-xs font-bold shadow-md border border-white/30 whitespace-nowrap opacity-0 translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 group-focus-within:opacity-100 group-focus-within:translate-x-0 transition-all duration-200">
+        <div className="group fixed bottom-20 right-4 sm:bottom-22 sm:right-6 z-40 flex items-center">
+          <span className="pointer-events-none mr-2.5 px-3 py-1.5 rounded-full bg-civic-primary text-white text-xs font-bold shadow-md border border-white/30 whitespace-nowrap opacity-0 translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 group-focus-within:opacity-100 group-focus-within:translate-x-0 transition-all duration-200">
             উপরে যান
           </span>
           <button
@@ -1899,7 +1966,7 @@ export default function NagorikSathiApp({
             onClick={scrollToTop}
             aria-label="উপরে ফিরে যান"
             title="উপরে ফিরে যান (Back to Top)"
-            className="w-12 h-12 rounded-full bg-[#005b32] hover:bg-[#004425] text-white border-2 border-white shadow-lg flex items-center justify-center transition-transform duration-200 hover:scale-105 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#005b32] cursor-pointer"
+            className="w-12 h-12 rounded-full bg-civic-primary hover:bg-civic-primary-dark text-white border-2 border-white shadow-lg flex items-center justify-center transition-transform duration-200 hover:scale-105 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-civic-primary cursor-pointer"
           >
             <ArrowUp className="w-5 h-5 shrink-0" />
           </button>

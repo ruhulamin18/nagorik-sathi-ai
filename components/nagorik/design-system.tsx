@@ -263,29 +263,87 @@ export function ConfirmationDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const dialogRef = React.useRef<HTMLDivElement | null>(null);
+  const cancelBtnRef = React.useRef<HTMLButtonElement | null>(null);
+  const titleId = React.useId();
+
+  React.useEffect(() => {
+    if (!open) return;
+    const previouslyFocused =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+
+    cancelBtnRef.current?.focus();
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onCancel();
+        return;
+      }
+
+      if (e.key === 'Tab' && dialogRef.current) {
+        const focusables = dialogRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      previouslyFocused?.focus();
+    };
+  }, [open, onCancel]);
+
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-      <div className="bg-white border border-[#CBD5E1] rounded-lg max-w-md w-full p-6 shadow-lg">
-        <h3 className="text-lg font-bold text-[#1E293B]">{titleBn}</h3>
-        <p className="text-sm text-[#64748B] mt-2 leading-relaxed">
+    <div
+      className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onCancel();
+      }}
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="bg-white border border-civic-border rounded-lg max-w-md w-full p-6 shadow-lg"
+      >
+        <h3 id={titleId} className="text-lg font-bold text-civic-text">
+          {titleBn}
+        </h3>
+        <p className="text-sm text-civic-muted mt-2 leading-relaxed">
           {descriptionBn}
         </p>
         <div className="mt-6 flex items-center justify-end gap-2.5">
           <button
+            ref={cancelBtnRef}
             type="button"
             onClick={onCancel}
-            className="px-4 py-2 rounded-md border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-xs font-bold text-[#1E293B] transition"
+            className="px-4 py-2 rounded-md border border-civic-border bg-white hover:bg-civic-surface text-xs font-bold text-civic-text transition focus:outline-none focus:ring-2 focus:ring-civic-primary"
           >
             {cancelLabelBn}
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className={`px-4 py-2 rounded-md text-xs font-bold text-white transition ${
+            className={`px-4 py-2 rounded-md text-xs font-bold text-white transition focus:outline-none focus:ring-2 focus:ring-offset-1 ${
               variant === 'destructive'
-                ? 'bg-[#B91C1C] hover:bg-red-800'
-                : 'bg-[#005b32] hover:bg-[#004425]'
+                ? 'bg-civic-danger hover:bg-red-800 focus:ring-civic-danger'
+                : 'bg-civic-primary hover:bg-civic-primary-dark focus:ring-civic-primary'
             }`}
           >
             {confirmLabelBn}
@@ -329,6 +387,17 @@ export function InstitutionalAppShell({
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const imageVersions = useDynamicImageVersions();
+
+  React.useEffect(() => {
+    if (!mobileDrawerOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileDrawerOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileDrawerOpen]);
 
   const meta = WORKSPACE_LABELS[activeRole] || WORKSPACE_LABELS.officer;
 
@@ -600,14 +669,21 @@ export function InstitutionalAppShell({
             <div
               className="fixed inset-0 bg-slate-900/60"
               onClick={() => setMobileDrawerOpen(false)}
+              aria-hidden="true"
             />
-            <aside className="relative w-72 max-w-[85vw] bg-white h-full flex flex-col z-10 shadow-xl">
-              <div className="p-4 bg-[#005b32] text-white flex items-center justify-between">
+            <aside
+              role="dialog"
+              aria-modal="true"
+              aria-label={meta.titleBn}
+              className="relative w-72 max-w-[85vw] bg-white h-full flex flex-col z-10 shadow-xl"
+            >
+              <div className="p-4 bg-civic-primary text-white flex items-center justify-between">
                 <span className="text-sm font-bold">{meta.titleBn}</span>
                 <button
                   type="button"
                   onClick={() => setMobileDrawerOpen(false)}
-                  className="p-1 rounded hover:bg-[#004425]"
+                  aria-label="মেনু বন্ধ করুন"
+                  className="p-1 rounded hover:bg-civic-primary-dark focus:outline-none focus:ring-2 focus:ring-white"
                 >
                   <X className="w-5 h-5" />
                 </button>

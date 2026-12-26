@@ -1,35 +1,32 @@
 @import "tailwindcss";
 
+@theme inline {
+  --color-civic-primary: #005b32;
+  --color-civic-primary-dark: #004425;
+  --color-civic-primary-soft: #E8F5EC;
+  --color-civic-accent: #006a4e;
+  --color-civic-accent-dark: #00563f;
+  --color-civic-surface: #F8FAFC;
+  --color-civic-surface-muted: #F1F5F9;
+  --color-civic-border: #CBD5E1;
+  --color-civic-border-soft: #E2E8F0;
+  --color-civic-text: #1E293B;
+  --color-civic-heading: #0F172A;
+  --color-civic-muted: #64748B;
+  --color-civic-danger: #B91C1C;
+  --font-sans: var(--font-bangla), sans-serif;
+}
+
 @layer base {
   html,
   body {
     font-family: var(--font-bangla), sans-serif;
     line-height: 1.6;
     letter-spacing: 0.005em;
-    color: #1E293B;
-    background-color: #F8FAFC;
+    color: var(--color-civic-text);
+    background-color: var(--color-civic-surface);
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
-  }
-
-  h1,
-  h2,
-  h3,
-  h4,
-  h5,
-  h6,
-  p,
-  span,
-  a,
-  button,
-  input,
-  textarea,
-  select,
-  label,
-  th,
-  td,
-  li {
-    font-family: var(--font-bangla), sans-serif;
   }
 }
 
@@ -67,7 +64,7 @@ html.a11y-highlight-headings #app-content-root h4,
 html.a11y-highlight-headings #app-content-root h5,
 html.a11y-highlight-headings #app-content-root h6 {
   background-color: #dcfce7 !important;
-  color: #004425 !important;
-  outline: 2px solid #006a4e !important;
+  color: var(--color-civic-primary-dark) !important;
+  outline: 2px solid var(--color-civic-accent) !important;
   border-radius: 4px;
 }
