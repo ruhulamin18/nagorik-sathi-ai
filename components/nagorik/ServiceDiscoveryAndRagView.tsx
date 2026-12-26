@@ -2,6 +2,7 @@
 
 import React, { useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
+import UsefulInfoStrip from '@/components/services/UsefulInfoStrip';
 import {
   Search,
   ExternalLink,
@@ -912,140 +913,24 @@ export default function ServiceDiscoveryAndRagView({
         </div>
       </section>
 
-      {/* ================================================================== */}
-      {/* 10. USEFUL INFORMATION SECTION (উপকারী তথ্য ও নির্দেশনা)             */}
-      {/* ================================================================== */}
-      <section className="space-y-3.5">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-base sm:text-lg font-extrabold text-[#172033] flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#005b32]" />
-            <span>উপকারী তথ্য ও নির্দেশনা</span>
-          </h2>
-          {infoToast && (
-            <span className="text-xs font-bold text-[#005b32] bg-[#EAF7EF] border border-[#CBEAD6] px-3 py-1 rounded-md">
-              {infoToast}
-            </span>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-          {/* Card 1: সাধারণ জিজ্ঞাসা (FAQ) */}
-          <button
-            type="button"
-            onClick={() =>
-              faqSectionRef.current?.scrollIntoView({
-                behavior: 'smooth',
-                block: 'start',
-              })
-            }
-            className="bg-[#F2FBF6] hover:bg-[#E6F7EE] border border-[#D4EEDF] rounded-xl p-4 flex items-center gap-3.5 text-left transition cursor-pointer"
-          >
-            <div className="w-10 h-10 rounded-lg bg-[#DDF3E5] text-[#005b32] flex items-center justify-center shrink-0">
-              <Headphones className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="text-xs sm:text-sm font-extrabold text-[#172033]">
-                সাধারণ জিজ্ঞাসা
-              </div>
-              <div className="text-[11px] text-[#64748B] mt-0.5">(FAQ)</div>
-            </div>
-          </button>
-
-          {/* Card 2: আবেদন নির্দেশিকা */}
-          <button
-            type="button"
-            onClick={() =>
-              processSectionRef.current?.scrollIntoView({
-                behavior: 'smooth',
-                block: 'center',
-              })
-            }
-            className="bg-[#F2FBF6] hover:bg-[#E6F7EE] border border-[#D4EEDF] rounded-xl p-4 flex items-center gap-3.5 text-left transition cursor-pointer"
-          >
-            <div className="w-10 h-10 rounded-lg bg-[#DDF3E5] text-[#005b32] flex items-center justify-center shrink-0">
-              <FileText className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="text-xs sm:text-sm font-extrabold text-[#172033]">
-                আবেদন নির্দেশিকা
-              </div>
-              <div className="text-[11px] text-[#64748B] mt-0.5">
-                ধাপে ধাপে দেখুন
-              </div>
-            </div>
-          </button>
-
-          {/* Card 3: প্রয়োজনীয় কাগজ */}
-          <button
-            type="button"
-            onClick={() => {
-              requiredDocsRef.current?.scrollIntoView({
-                behavior: 'smooth',
-                block: 'center',
-              });
-              setInfoToast('প্রয়োজনীয় তথ্যের তালিকা হাইলাইট করা হয়েছে');
-              setTimeout(() => setInfoToast(null), 3000);
-            }}
-            className="bg-[#F2FBF6] hover:bg-[#E6F7EE] border border-[#D4EEDF] rounded-xl p-4 flex items-center gap-3.5 text-left transition cursor-pointer"
-          >
-            <div className="w-10 h-10 rounded-lg bg-[#DDF3E5] text-[#005b32] flex items-center justify-center shrink-0">
-              <FileDown className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="text-xs sm:text-sm font-extrabold text-[#172033]">
-                প্রয়োজনীয় কাগজ
-              </div>
-              <div className="text-[11px] text-[#64748B] mt-0.5">
-                ডাউনলোড করুন
-              </div>
-            </div>
-          </button>
-
-          {/* Card 4: ওয়ার্ডভিত্তিক তথ্য */}
-          <button
-            type="button"
-            onClick={() => {
-              if (onOpenTrack) {
-                onOpenTrack();
-              } else {
-                setInfoToast('ওয়ার্ড ০১–০৫ পাইলট অঞ্চলের সেবা সক্রিয় রয়েছে');
-                setTimeout(() => setInfoToast(null), 3000);
-              }
-            }}
-            className="bg-[#F2FBF6] hover:bg-[#E6F7EE] border border-[#D4EEDF] rounded-xl p-4 flex items-center gap-3.5 text-left transition cursor-pointer"
-          >
-            <div className="w-10 h-10 rounded-lg bg-[#DDF3E5] text-[#005b32] flex items-center justify-center shrink-0">
-              <MapPin className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="text-xs sm:text-sm font-extrabold text-[#172033]">
-                ওয়ার্ডভিত্তিক তথ্য
-              </div>
-              <div className="text-[11px] text-[#64748B] mt-0.5">
-                আপনার এলাকা জানুন
-              </div>
-            </div>
-          </button>
-
-          {/* Card 5: সহায়তা প্রয়োজন? */}
-          <a
-            href="tel:16106"
-            className="bg-[#F2FBF6] hover:bg-[#E6F7EE] border border-[#D4EEDF] rounded-xl p-4 flex items-center gap-3.5 text-left transition cursor-pointer"
-          >
-            <div className="w-10 h-10 rounded-lg bg-[#DDF3E5] text-[#005b32] flex items-center justify-center shrink-0">
-              <PhoneCall className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="text-xs sm:text-sm font-extrabold text-[#172033]">
-                সহায়তা প্রয়োজন?
-              </div>
-              <div className="text-[11px] text-[#64748B] mt-0.5">
-                কল করুন: ১৬১০৬
-              </div>
-            </div>
-          </a>
-        </div>
-      </section>
+      <UsefulInfoStrip
+        infoToast={infoToast}
+        onScrollToFaq={() => faqSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+        onScrollToProcess={() => processSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+        onHighlightDocs={() => {
+          requiredDocsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          setInfoToast('প্রয়োজনীয় তথ্যের তালিকা হাইলাইট করা হয়েছে');
+          setTimeout(() => setInfoToast(null), 3000);
+        }}
+        onOpenWardInfo={() => {
+          if (onOpenTrack) {
+            onOpenTrack();
+          } else {
+            setInfoToast('ওয়ার্ড ০১–০৫ পাইলট অঞ্চলের সেবা সক্রিয় রয়েছে');
+            setTimeout(() => setInfoToast(null), 3000);
+          }
+        }}
+      />
 
       {/* ================================================================== */}
       {/* 11. FREQUENTLY ASKED QUESTIONS (সচরাচর জিজ্ঞাসিত প্রশ্ন - FAQ)        */}

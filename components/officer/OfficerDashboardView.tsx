@@ -1,0 +1,847 @@
+'use client';
+
+import React, { useState } from 'react';
+import {
+  LayoutDashboard,
+  ClipboardList,
+  FolderKanban,
+  GitBranch,
+  Camera,
+  Clock,
+  ShieldCheck,
+  AlertTriangle,
+  CheckCircle2,
+  RotateCcw,
+  BarChart3,
+  ArrowUpRight,
+  Lock,
+} from 'lucide-react';
+import type { PlatformSnapshot, ActiveRole } from '@/components/nagorik/types';
+import {
+  InstitutionalAppShell,
+  PageHeader,
+  StatCard,
+  StatusBadge,
+  ConfirmationDialog,
+  type SidebarMenuItem,
+} from '@/components/nagorik/design-system';
+
+interface OfficerDashboardViewProps {
+
+  snapshot: PlatformSnapshot;
+  activeRole: ActiveRole;
+  onRoleChange?: (role: ActiveRole) => void;
+  onSnapshotUpdated: (snapshot: PlatformSnapshot) => void;
+  onOpenCaseTracker: (caseNumber: string) => void;
+}
+
+export default function OfficerDashboardView({
+
+  snapshot,
+  activeRole,
+  onRoleChange,
+  onSnapshotUpdated,
+  onOpenCaseTracker,
+}: OfficerDashboardViewProps) {
+  const [officerMenu, setOfficerMenu] = useState<string>('dashboard');
+  const [supervisorMenu, setSupervisorMenu] = useState<string>('dashboard');
+  const [globalSearch, setGlobalSearch] = useState('');
+
+  // Officer State
+  const [selectedDeptId, setSelectedDeptId] = useState('ALL');
+  const [selectedTaskNumState, setSelectedTaskNum] = useState('');
+  const [newTaskStatus, setNewTaskStatus] = useState('Resolution submitted');
+  const [officerComment, setOfficerComment] = useState('');
+  const [beforeImg, setBeforeImg] = useState('');
+  const [afterImg, setAfterImg] = useState('');
+  const [evidenceNote, setEvidenceNote] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [actionBanner, setActionBanner] = useState<string | null>(null);
+  const [actionFailed, setActionFailed] = useState(false);
+
+  // Supervisor State
+  const [supCaseNumState, setSupCaseNum] = useState('');
+  const [supActionNote, setSupActionNote] = useState('');
+  const [overrideDeptIdState, setOverrideDeptId] = useState('');
+  const [confirmAction, setConfirmAction] = useState<{
+    subAction: string;
+    titleBn: string;
+    descBn: string;
+  } | null>(null);
+
+  const tasks = snapshot.caseTasks || [];
+  const cases = snapshot.cases || [];
+  const departments = snapshot.departments || [];
+  const evidenceList = snapshot.evidence || [];
+  const duplicateCandidates = snapshot.duplicateCandidates || [];
+  const supCaseNum = cases.some(
+    (item: any) => item.caseNumber === supCaseNumState
+  )
+    ? supCaseNumState
+    : cases[0]?.caseNumber || '';
+  const overrideDeptId = departments.some(
+    (item: any) => item.deptId === overrideDeptIdState
+  )
+    ? overrideDeptIdState
+    : departments[0]?.deptId || '';
+
+  const deptTasks = tasks.filter(
+    (t: any) =>
+      (selectedDeptId === 'ALL' || t.departmentId === selectedDeptId) &&
+      (!globalSearch.trim() ||
+        t.caseNumber?.toLowerCase().includes(globalSearch.toLowerCase()) ||
+        t.taskNumber?.toLowerCase().includes(globalSearch.toLowerCase()) ||
+        t.titleBn?.toLowerCase().includes(globalSearch.toLowerCase()))
+  );
+
+  const selectedTaskNum = deptTasks.some(
+    (task: any) => task.taskNumber === selectedTaskNumState
+  )
+    ? selectedTaskNumState
+    : deptTasks[0]?.taskNumber || '';
+
+  const deptCases = cases.filter(
+    (c: any) =>
+      selectedDeptId === 'ALL' ||
+      c.primaryDepartmentId === selectedDeptId ||
+      tasks.some(
+        (task: any) =>
+          task.caseNumber === c.caseNumber &&
+          task.departmentId === selectedDeptId
+      )
+  );
+
+  const blockedTasks = tasks.filter((t: any) => t.status === 'Blocked');
+
+  const selectedTask =
+    deptTasks.find((t: any) => t.taskNumber === selectedTaskNum) ||
+    deptTasks[0];
+
+  const handleUpdateSubtask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedTask) return;
+    const assignedOfficer = snapshot.users.find(
+      (user: any) =>
+        user.role === 'officer' &&
+        user.departmentId === selectedTask.departmentId &&
+        user.isActive !== false
+    );
+    const actorUid = selectedTask.assignedOfficerUid || assignedOfficer?.uid;
+    if (!actorUid) {
+      setActionFailed(true);
+      setActionBanner('এই বিভাগের জন্য কোনো সক্রিয় কর্মকর্তা অ্যাকাউন্ট পাওয়া যায়নি।');
+      return;
+    }
+    if (
+      newTaskStatus === 'Resolution submitted' &&
+      (!beforeImg.trim() || !afterImg.trim())
+    ) {
+      setActionFailed(true);
+      setActionBanner('সমাধান জমা দিতে Before এবং After ছবির URL দিন।');
+      return;
+    }
+    setSubmitting(true);
+    setActionBanner(null);
+    setActionFailed(false);
+    try {
+      const res = await fetch('/api/platform', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'UPDATE_SUBTASK',
+          payload: {
+            taskNumber: selectedTask.taskNumber,
+            caseNumber: selectedTask.caseNumber,
+            newStatus: newTaskStatus,
+            actorUid,
+            actorName:
+              selectedTask.assignedOfficerName ||
+              assignedOfficer?.nameBn ||
+              assignedOfficer?.name ||
+              '',
+            actorRole: 'officer',
+            departmentId: selectedTask.departmentId,
+            commentBn: officerComment,
+            withEvidence: newTaskStatus === 'Resolution submitted',
+            beforeImageLabel: beforeImg,
+            afterImageLabel: afterImg,
+            workReportBn: evidenceNote || officerComment,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'উপ-কাজ হালনাগাদ করা যায়নি।');
+      }
+      onSnapshotUpdated(data.snapshot);
+      setActionBanner(
+        `উপ-কাজ ${selectedTask.taskNumber} সফলভাবে হালনাগাদ করা হয়েছে।`
+      );
+    } catch (err) {
+      console.error(err);
+      setActionFailed(true);
+      setActionBanner(
+        err instanceof Error ? err.message : 'উপ-কাজ হালনাগাদ করা যায়নি।'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const executeSupAction = async (subAction: string) => {
+    const supervisor = snapshot.users.find(
+      (user: any) => user.role === 'supervisor' && user.isActive !== false
+    );
+    if (!supervisor?.uid) {
+      setActionFailed(true);
+      setActionBanner('কোনো সক্রিয় সুপারভাইজার অ্যাকাউন্ট পাওয়া যায়নি।');
+      setConfirmAction(null);
+      return;
+    }
+    const actionType =
+      subAction === 'APPROVE_RESOLUTION' ? 'VERIFY_EVIDENCE' : subAction;
+    const pendingEvidence = evidenceList.find(
+      (item: any) =>
+        item.caseNumber === supCaseNum &&
+        item.verificationStatus === 'Pending'
+    );
+    if (actionType === 'VERIFY_EVIDENCE' && !pendingEvidence) {
+      setActionFailed(true);
+      setActionBanner('এই অভিযোগে যাচাইয়ের জন্য কোনো অপেক্ষমাণ প্রমাণ নেই।');
+      setConfirmAction(null);
+      return;
+    }
+    setSubmitting(true);
+    setActionBanner(null);
+    setActionFailed(false);
+    setConfirmAction(null);
+    try {
+      if (!supActionNote.trim()) {
+        throw new Error('সিদ্ধান্তের কারণ লিখুন।');
+      }
+      const res = await fetch('/api/platform', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'SUPERVISOR_ACTION',
+          payload: {
+            actionType,
+            caseNumber: supCaseNum,
+            actorUid: supervisor.uid,
+            actorName: supervisor.nameBn || supervisor.name,
+            reasonBn: supActionNote,
+            newDepartmentId: overrideDeptId,
+            evidenceCode: pendingEvidence?.evidenceCode,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'তদারকি নির্দেশনা কার্যকর করা যায়নি।');
+      }
+      onSnapshotUpdated(data.snapshot);
+      setActionBanner(
+        actionType === 'VERIFY_EVIDENCE' && !data.result?.resolutionComplete
+          ? `প্রমাণ যাচাই করা হয়েছে। ফাইল #${supCaseNum}-এর বাকি প্রমাণগুলো যাচাই হলে কেসটি সমাধান হিসেবে চিহ্নিত হবে।`
+          : `তদারকি নির্দেশনা (${actionType}) ফাইল #${supCaseNum}-এ সফলভাবে কার্যকর হয়েছে।`
+      );
+    } catch (err) {
+      console.error(err);
+      setActionFailed(true);
+      setActionBanner(
+        err instanceof Error ? err.message : 'তদারকি নির্দেশনা কার্যকর করা যায়নি।'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDuplicateDecision = async (
+    duplicate: any,
+    decision: 'ConfirmedSameIncident' | 'ConfirmedDifferent' | 'Unmerged'
+  ) => {
+    const supervisor = snapshot.users.find(
+      (user: any) => user.role === 'supervisor' && user.isActive !== false
+    );
+    if (!supervisor?.uid) {
+      setActionFailed(true);
+      setActionBanner('কোনো সক্রিয় সুপারভাইজার অ্যাকাউন্ট পাওয়া যায়নি।');
+      return;
+    }
+    setSubmitting(true);
+    setActionBanner(null);
+    setActionFailed(false);
+    try {
+      const res = await fetch('/api/platform', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'SUPERVISOR_ACTION',
+          payload: {
+            actionType: 'REVIEW_DUPLICATE',
+            caseNumber: duplicate.primaryCaseNumber,
+            duplicateId: duplicate.id,
+            duplicateDecision: decision,
+            actorUid: supervisor.uid,
+            actorName: supervisor.nameBn || supervisor.name,
+            reasonBn:
+              supActionNote.trim() ||
+              `ডুপ্লিকেট পর্যালোচনা সিদ্ধান্ত: ${decision}`,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'ডুপ্লিকেট সিদ্ধান্ত সংরক্ষণ করা যায়নি।');
+      }
+      onSnapshotUpdated(data.snapshot);
+      setActionBanner(
+        `ডুপ্লিকেট প্রার্থী ${duplicate.candidateCaseNumber}-এর সিদ্ধান্ত (${decision}) সফলভাবে সংরক্ষিত হয়েছে।`
+      );
+    } catch (err) {
+      console.error(err);
+      setActionFailed(true);
+      setActionBanner(
+        err instanceof Error ? err.message : 'ডুপ্লিকেট সিদ্ধান্ত সংরক্ষণ করা যায়নি।'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const officerMenus: SidebarMenuItem[] = [
+    {
+      id: 'dashboard',
+      labelBn: 'কর্মকর্তা ড্যাশবোর্ড',
+      groupBn: 'দপ্তর পরিচালনা',
+      icon: LayoutDashboard,
+    },
+    {
+      id: 'assigned_tasks',
+      labelBn: 'নির্ধারিত কাজসমূহ',
+      groupBn: 'দপ্তর পরিচালনা',
+      icon: ClipboardList,
+      badgeCount: deptTasks.length,
+    },
+    {
+      id: 'dept_cases',
+      labelBn: 'বিভাগীয় ও মূল অভিযোগ',
+      groupBn: 'অভিযোগ ও উপ-কাজ',
+      icon: FolderKanban,
+      badgeCount: deptCases.length,
+    },
+    {
+      id: 'dependencies',
+      labelBn: 'উপ-কাজ ও নির্ভরশীলতা',
+      groupBn: 'অভিযোগ ও উপ-কাজ',
+      icon: GitBranch,
+      badgeCount: blockedTasks.length,
+    },
+    {
+      id: 'evidence_submit',
+      labelBn: 'সমাধানের প্রমাণ ও জমা',
+      groupBn: 'সমাধান ও সময়সীমা',
+      icon: Camera,
+    },
+    {
+      id: 'sla_blocked',
+      labelBn: 'এসএলএ ও অবরুদ্ধ কাজ',
+      groupBn: 'সমাধান ও সময়সীমা',
+      icon: Clock,
+    },
+  ];
+
+  return (
+    <InstitutionalAppShell
+      activeRole="officer"
+      onRoleChange={(r) => onRoleChange && onRoleChange(r)}
+      menuItems={officerMenus}
+      activeMenuId={officerMenu}
+      onSelectMenu={setOfficerMenu}
+      globalSearchValue={globalSearch}
+      onGlobalSearchChange={setGlobalSearch}
+      notifications={snapshot.notifications || []}
+    >
+      {/* Department Selector Filter Bar */}
+      <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-bold text-[#005b32]">
+            দায়িত্বপ্রাপ্ত বিভাগ নির্বাচন:
+          </span>
+          <select
+            value={selectedDeptId}
+            onChange={(e) => setSelectedDeptId(e.target.value)}
+            className="px-3 py-1.5 rounded border border-[#CBD5E1] bg-white text-xs font-bold text-[#1E293B] focus:outline-none focus:border-[#087F8C]"
+          >
+            <option value="ALL">সকল দপ্তর (সমন্বিত ভিউ)</option>
+            {departments.map((d: any, idx: number) => {
+              const deptCode = d.deptId || `DEPT-${idx}`;
+              return (
+                <option key={`${deptCode}-${idx}`} value={deptCode}>
+                  {d.nameBn} ({deptCode})
+                </option>
+              );
+            })}
+          </select>
+        </div>
+        <div className="text-xs text-[#64748B]">
+          নির্ধারিত মোট উপ-কাজ:{' '}
+          <span className="font-bold text-[#1E293B]">{deptTasks.length} টি</span>
+        </div>
+      </div>
+
+      {actionBanner && (
+        <div className={`mb-5 p-3.5 rounded-lg border text-xs font-bold flex items-center justify-between ${
+          actionFailed
+            ? 'bg-[#B91C1C]/10 border-[#B91C1C]/30 text-[#B91C1C]'
+            : 'bg-[#15803D]/10 border-[#15803D]/30 text-[#15803D]'
+        }`}>
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{actionBanner}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActionBanner(null)}
+            className="underline"
+          >
+            বন্ধ করুন
+          </button>
+        </div>
+      )}
+
+      {/* 1. Officer Dashboard */}
+      {officerMenu === 'dashboard' && (
+        <div className="space-y-6">
+          <PageHeader
+            breadcrumbs={[
+              'বিভাগীয় কর্মকর্তা কর্মক্ষেত্র',
+              'কর্মকর্তা ড্যাশবোর্ড',
+            ]}
+            titleBn="বিভাগীয় প্রকৌশলী ও মাঠ কর্মকর্তা ড্যাশবোর্ড"
+            descriptionBn="দপ্তরে প্রেরিত অভিযোগ, নির্ধারিত উপ-কাজ, আন্তঃবিভাগীয় নির্ভরশীলতা এবং সমাধানের প্রমাণ আপলোড প্যানেল।"
+            actions={
+              <button
+                type="button"
+                onClick={() => setOfficerMenu('evidence_submit')}
+                className="px-4 py-2 rounded-md bg-[#005b32] hover:bg-[#004425] text-white text-xs font-bold transition"
+              >
+                সমাধানের প্রমাণ জমা দিন
+              </button>
+            }
+          />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <StatCard
+              labelBn="নির্ধারিত মোট উপ-কাজ"
+              value={`${deptTasks.length} টি`}
+              subtextBn="নির্বাচিত দপ্তরের অধীনে"
+              accentColor="#005b32"
+            />
+            <StatCard
+              labelBn="কার্যক্রম চলমান"
+              value={`${
+                deptTasks.filter((t: any) =>
+                  ['Assigned', 'In progress'].includes(t.status)
+                ).length
+              } টি`}
+              subtextBn="মাঠ পর্যায়ে বাস্তবায়নাধীন"
+              accentColor="#087F8C"
+            />
+            <StatCard
+              labelBn="পূর্ববর্তী কাজের অপেক্ষায় (Blocked)"
+              value={`${
+                deptTasks.filter((t: any) => t.status === 'Blocked').length
+              } টি`}
+              subtextBn="অন্য বিভাগের কাজ শেষ হওয়ার অপেক্ষায়"
+              accentColor="#B45309"
+            />
+            <StatCard
+              labelBn="সম্পন্ন ও প্রমাণ জমাকৃত"
+              value={`${
+                deptTasks.filter((t: any) =>
+                  ['Completed', 'Resolution submitted'].includes(t.status)
+                ).length
+              } টি`}
+              subtextBn="তদারকি অনুমোদনের জন্য প্রস্তুত"
+              accentColor="#15803D"
+            />
+          </div>
+
+          {/* Assigned Subtasks Table */}
+          <div className="bg-white border border-[#E2E8F0] rounded-lg overflow-hidden">
+            <div className="px-5 py-4 border-b border-[#E2E8F0] flex items-center justify-between">
+              <h2 className="text-base font-bold text-[#1E293B]">
+                দপ্তরের নির্ধারিত উপ-কাজ তালিকা (Assigned Sub-tasks)
+              </h2>
+              <button
+                type="button"
+                onClick={() => setOfficerMenu('assigned_tasks')}
+                className="text-xs font-bold text-[#087F8C] hover:underline"
+              >
+                সকল কাজ দেখুন
+              </button>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-[#F1F5F9] border-b border-[#CBD5E1] text-xs font-bold text-[#1E293B]">
+                    <th className="py-3 px-4">উপ-কাজ নম্বর</th>
+                    <th className="py-3 px-4">মূল অভিযোগ</th>
+                    <th className="py-3 px-4">কাজের বিবরণ ও ক্রম</th>
+                    <th className="py-3 px-4">দায়িত্বপ্রাপ্ত কর্মকর্তা</th>
+                    <th className="py-3 px-4">নির্ভরশীলতা</th>
+                    <th className="py-3 px-4">কাজের অবস্থা</th>
+                    <th className="py-3 px-4 text-right">পদক্ষেপ</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0] text-xs">
+                  {deptTasks.map((t: any, idx: number) => (
+                    <tr key={`${t.taskNumber || t.id || 'task'}-${idx}`} className="hover:bg-[#F8FAFC]">
+                      <td className="py-3.5 px-4 font-mono font-bold text-[#005b32]">
+                        {t.taskNumber}
+                      </td>
+                      <td className="py-3.5 px-4 font-mono text-[#087F8C] font-bold">
+                        <button
+                          type="button"
+                          onClick={() => onOpenCaseTracker(t.caseNumber)}
+                          className="hover:underline inline-flex items-center gap-1"
+                        >
+                          <span>{t.caseNumber}</span>
+                          <ArrowUpRight className="w-3 h-3" />
+                        </button>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="font-bold text-[#1E293B]">
+                          ধাপ {t.sequenceOrder}: {t.titleBn}
+                        </div>
+                        <div className="text-[#64748B]">
+                          সময়সীমা: {t.slaHours} ঘণ্টা
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-4 font-medium text-[#1E293B]">
+                        {t.assignedOfficerName}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        {t.predecessorTaskNumber ? (
+                          <span className="inline-flex items-center gap-1 text-[#B45309] font-mono">
+                            <Lock className="w-3 h-3" />
+                            <span>{t.predecessorTaskNumber}-এর পর</span>
+                          </span>
+                        ) : (
+                          <span className="text-[#64748B]">স্বতন্ত্র (ধাপ ১)</span>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <StatusBadge status={t.status} />
+                      </td>
+                      <td className="py-3.5 px-4 text-right">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedTaskNum(t.taskNumber);
+                            setOfficerMenu('evidence_submit');
+                          }}
+                          className="px-3 py-1.5 rounded bg-[#005b32] hover:bg-[#004425] text-white text-xs font-bold transition"
+                        >
+                          প্রমাণ ও হালনাগাদ
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 2. Assigned Tasks & 4. Dependencies & 6. SLA/Blocked */}
+      {(officerMenu === 'assigned_tasks' ||
+        officerMenu === 'dependencies' ||
+        officerMenu === 'sla_blocked') && (
+        <div className="space-y-6">
+          <PageHeader
+            breadcrumbs={[
+              'বিভাগীয় কর্মকর্তা কর্মক্ষেত্র',
+              officerMenu === 'assigned_tasks'
+                ? 'নির্ধারিত কাজসমূহ'
+                : officerMenu === 'dependencies'
+                ? 'উপ-কাজ ও নির্ভরশীলতা'
+                : 'এসএলএ ও অবরুদ্ধ কাজ',
+            ]}
+            titleBn={
+              officerMenu === 'assigned_tasks'
+                ? 'দপ্তরের নির্ধারিত সকল উপ-কাজ'
+                : officerMenu === 'dependencies'
+                ? 'আন্তঃবিভাগীয় উপ-কাজ ও নির্ভরশীলতা তালিকা'
+                : 'এসএলএ সময়সীমা পর্যবেক্ষণ ও অবরুদ্ধ (Blocked) কাজসমূহ'
+            }
+            descriptionBn="কোন বিভাগের কাজের পর কোন বিভাগের কাজ স্বয়ংক্রিয়ভাবে আনলক হবে এবং নির্ধারিত সময়সীমার অবস্থা।"
+          />
+
+          <div className="bg-white border border-[#E2E8F0] rounded-lg overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-[#F1F5F9] border-b border-[#CBD5E1] text-xs font-bold text-[#1E293B]">
+                    <th className="py-3 px-4">উপ-কাজ নম্বর</th>
+                    <th className="py-3 px-4">মূল অভিযোগ</th>
+                    <th className="py-3 px-4">কাজের শিরোনাম</th>
+                    <th className="py-3 px-4">পূর্বশর্ত (Dependency)</th>
+                    <th className="py-3 px-4">এসএলএ সময়সীমা</th>
+                    <th className="py-3 px-4">কাজের অবস্থা</th>
+                    <th className="py-3 px-4 text-right">পদক্ষেপ</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0] text-xs">
+                  {(officerMenu === 'dependencies' ||
+                  officerMenu === 'sla_blocked'
+                    ? blockedTasks
+                    : deptTasks
+                  ).map((t: any, idx: number) => (
+                    <tr key={`${t.taskNumber || t.id || 'task'}-${idx}`} className="hover:bg-[#F8FAFC]">
+                      <td className="py-3.5 px-4 font-mono font-bold text-[#005b32]">
+                        {t.taskNumber}
+                      </td>
+                      <td className="py-3.5 px-4 font-mono text-[#087F8C] font-bold">
+                        {t.caseNumber}
+                      </td>
+                      <td className="py-3.5 px-4 font-bold text-[#1E293B]">
+                        ধাপ {t.sequenceOrder}: {t.titleBn}
+                      </td>
+                      <td className="py-3.5 px-4 font-mono text-[#B45309]">
+                        {t.predecessorTaskNumber || 'প্রযোজ্য নয়'}
+                      </td>
+                      <td className="py-3.5 px-4 font-mono text-[#1E293B]">
+                        {t.slaHours} ঘণ্টা
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <StatusBadge status={t.status} />
+                      </td>
+                      <td className="py-3.5 px-4 text-right">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedTaskNum(t.taskNumber);
+                            setOfficerMenu('evidence_submit');
+                          }}
+                          className="px-3 py-1.5 rounded bg-[#005b32] text-white text-xs font-bold"
+                        >
+                          হালনাগাদ করুন
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 3. Department & Parent Cases */}
+      {officerMenu === 'dept_cases' && (
+        <div className="space-y-6">
+          <PageHeader
+            breadcrumbs={[
+              'বিভাগীয় কর্মকর্তা কর্মক্ষেত্র',
+              'বিভাগীয় ও মূল অভিযোগ',
+            ]}
+            titleBn="দপ্তর সংশ্লিষ্ট মূল অভিযোগসমূহ (Parent Cases)"
+            descriptionBn="প্রধান বা সহযোগী দপ্তর হিসেবে আপনার বিভাগে প্রেরিত সকল নাগরিক অভিযোগ।"
+          />
+
+          <div className="bg-white border border-[#E2E8F0] rounded-lg overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-[#F1F5F9] border-b border-[#CBD5E1] text-xs font-bold text-[#1E293B]">
+                    <th className="py-3 px-4">অভিযোগ নম্বর</th>
+                    <th className="py-3 px-4">ওয়ার্ড ও স্থান</th>
+                    <th className="py-3 px-4">অভিযোগের বিবরণ</th>
+                    <th className="py-3 px-4">প্রধান বিভাগ</th>
+                    <th className="py-3 px-4">সহযোগী বিভাগসমূহ</th>
+                    <th className="py-3 px-4">কাজের অবস্থা</th>
+                    <th className="py-3 px-4 text-right">বিস্তারিত</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0] text-xs">
+                  {deptCases.map((c: any, idx: number) => (
+                    <tr key={`${c.caseNumber || c.id || 'case'}-${idx}`} className="hover:bg-[#F8FAFC]">
+                      <td className="py-3.5 px-4 font-mono font-bold text-[#005b32]">
+                        {c.caseNumber}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="font-bold text-[#1E293B]">
+                          {c.wardId}
+                        </div>
+                        <div className="text-[#64748B]">{c.landmark}</div>
+                      </td>
+                      <td className="py-3.5 px-4 font-bold text-[#1E293B] max-w-xs truncate">
+                        {c.title}
+                      </td>
+                      <td className="py-3.5 px-4 font-mono text-[#005b32]">
+                        {c.primaryDepartmentId}
+                      </td>
+                      <td className="py-3.5 px-4 font-mono text-[#64748B]">
+                        {[
+                          ...new Set(
+                            tasks
+                              .filter(
+                                (task: any) =>
+                                  task.caseNumber === c.caseNumber &&
+                                  task.departmentId !== c.primaryDepartmentId
+                              )
+                              .map((task: any) => task.departmentId)
+                          ),
+                        ].join(', ') ||
+                          'একক দপ্তর'}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <StatusBadge status={c.status} />
+                      </td>
+                      <td className="py-3.5 px-4 text-right">
+                        <button
+                          type="button"
+                          onClick={() => onOpenCaseTracker(c.caseNumber)}
+                          className="px-3 py-1.5 rounded border border-[#CBD5E1] hover:bg-[#005b32] hover:text-white text-xs font-bold"
+                        >
+                          সম্পূর্ণ ফাইল
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 5. Evidence Upload & Resolution Submission */}
+      {officerMenu === 'evidence_submit' && (
+        <div className="space-y-6">
+          <PageHeader
+            breadcrumbs={[
+              'বিভাগীয় কর্মকর্তা কর্মক্ষেত্র',
+              'সমাধানের প্রমাণ ও জমা',
+            ]}
+            titleBn="মাঠ পর্যায়ের কাজের অবস্থা হালনাগাদ ও সমাধানের প্রমাণ জমা"
+            descriptionBn="নির্ধারিত উপ-কাজ সম্পন্ন করার পর কাজের আগের ও পরের আলোকচিত্র (Before/After Photo) এবং প্রকৌশলীর মন্তব্য জমা দিন।"
+          />
+
+          <form
+            onSubmit={handleUpdateSubtask}
+            className="bg-white border border-[#E2E8F0] rounded-lg p-6 space-y-5 max-w-3xl"
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-[#1E293B] mb-1.5">
+                  নির্ধারিত উপ-কাজ নির্বাচন করুন <span className="text-[#B91C1C]">*</span>
+                </label>
+                <select
+                  value={selectedTaskNum}
+                  onChange={(e) => setSelectedTaskNum(e.target.value)}
+                  className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-md text-xs font-bold text-[#1E293B]"
+                >
+                  {deptTasks.map((t: any, idx: number) => (
+                    <option key={`${t.taskNumber || t.id || 'task-opt'}-${idx}`} value={t.taskNumber}>
+                      {t.taskNumber} ({t.caseNumber}) — {t.titleBn}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#1E293B] mb-1.5">
+                  হালনাগাদকৃত কাজের অবস্থা <span className="text-[#B91C1C]">*</span>
+                </label>
+                <select
+                  value={newTaskStatus}
+                  onChange={(e) => setNewTaskStatus(e.target.value)}
+                  className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-md text-xs font-bold text-[#1E293B]"
+                >
+                  <option value="In progress">কার্যক্রম চলমান (In progress)</option>
+                  <option value="Resolution submitted">
+                    সমাধান জমা হয়েছে (Resolution submitted)
+                  </option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[#1E293B] mb-1.5">
+                বিভাগীয় প্রকৌশলীর কারিগরি প্রতিবেদন / মন্তব্য{' '}
+                <span className="text-[#B91C1C]">*</span>
+              </label>
+              <textarea
+                rows={3}
+                required
+                value={officerComment}
+                onChange={(e) => setOfficerComment(e.target.value)}
+                className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-md text-xs text-[#1E293B]"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-[#1E293B] mb-1.5">
+                  কাজের পূর্ববর্তী আলোকচিত্র (Before Image URL)
+                </label>
+                <input
+                  type="text"
+                  value={beforeImg}
+                  onChange={(e) => setBeforeImg(e.target.value)}
+                  className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-md text-xs text-[#1E293B]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#1E293B] mb-1.5">
+                  কাজের পরবর্তী আলোকচিত্র (After Image URL)
+                </label>
+                <input
+                  type="text"
+                  value={afterImg}
+                  onChange={(e) => setAfterImg(e.target.value)}
+                  className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-md text-xs text-[#1E293B]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[#1E293B] mb-1.5">
+                সমাধানের প্রমাণের সংক্ষিপ্ত বিবরণ
+              </label>
+              <input
+                type="text"
+                value={evidenceNote}
+                onChange={(e) => setEvidenceNote(e.target.value)}
+                className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-md text-xs text-[#1E293B]"
+              />
+            </div>
+
+            <div className="pt-2 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setOfficerMenu('dashboard')}
+                className="px-4 py-2 rounded-md border border-[#CBD5E1] bg-white text-xs font-bold text-[#1E293B]"
+              >
+                বাতিল করুন
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="px-5 py-2 rounded-md bg-[#005b32] hover:bg-[#004425] text-white text-xs font-bold transition disabled:opacity-50"
+              >
+                {submitting
+                  ? 'সংরক্ষণ হচ্ছে...'
+                  : 'সমাধানের প্রমাণ ও অবস্থা জমা দিন'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </InstitutionalAppShell>
+  );
+}

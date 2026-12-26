@@ -22,6 +22,7 @@ import {
   StatCard,
   SidebarMenuItem,
 } from './design-system';
+import AuditSettingsPanel from '@/components/admin/AuditSettingsPanel';
 
 interface Props {
   snapshot: PlatformSnapshot;
@@ -942,86 +943,10 @@ export default function AdminAndResearchView({
 
       {/* 7. Integration Monitoring, Audit Logs & System Settings */}
       {adminMenu === 'audit_settings' && (
-        <div className="space-y-6">
-          <PageHeader
-            breadcrumbs={[
-              'প্রশাসনিক ব্যবস্থাপনা কর্মক্ষেত্র',
-              'ইন্টিগ্রেশন, নিরীক্ষা লগ ও সেটিংস',
-            ]}
-            titleBn="নিরীক্ষা লগ (Audit Logs), ইন্টিগ্রেশন ও সিস্টেম সেটিংস"
-            descriptionBn="সিস্টেমের প্রতিটি কার্যক্রমের অপরিবর্তনীয় নিরীক্ষা রেকর্ড এবং আন্তঃসিস্টেম ইন্টিগ্রেশন মনিটরিং।"
-          />
-
-          <div className="bg-white border border-[#E2E8F0] rounded-lg overflow-hidden">
-            <div className="px-5 py-3.5 bg-[#F1F5F9] border-b border-[#CBD5E1] flex items-center justify-between">
-              <span className="font-bold text-xs text-[#1E293B]">
-                সিস্টেম নিরীক্ষা লগ ({auditLogs.length} টি)
-              </span>
-              <span className="text-xs text-[#64748B]">
-                ইন্টিগ্রেশন লগ: {integrationLogs.length} টি
-              </span>
-            </div>
-            <div className="divide-y divide-[#E2E8F0] text-xs">
-              {auditLogs.map((log: any, idx: number) => (
-                <div
-                  key={log.id || idx}
-                  className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-[#F8FAFC]"
-                >
-                  <div>
-                    <div className="font-bold text-[#1E293B]">
-                      {log.summary || log.detailsBn || log.action}
-                    </div>
-                    <div className="text-[#64748B] mt-0.5">
-                      অ্যাকশন: <span className="font-mono">{log.action}</span> •
-                      সম্পাদনকারী:{' '}
-                      <span className="font-medium">
-                        {log.actorName || log.actorRole}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="font-mono text-[#64748B] shrink-0">
-                    {log.createdAt
-                      ? new Date(log.createdAt).toLocaleString('bn-BD')
-                      : ''}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-3">
-            <h3 className="text-sm font-bold text-[#005b32] flex items-center gap-1.5">
-              <Settings className="w-4 h-4" />
-              <span>সিস্টেম কনফিগারেশন ও নিরাপত্তা নীতিমালা</span>
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-              <div className="p-3.5 rounded border border-[#E2E8F0] bg-[#F8FAFC]">
-                <div className="font-bold text-[#1E293B]">
-                  এআই আস্থার থ্রেশহোল্ড (Confidence Threshold)
-                </div>
-                <div className="text-[#64748B] mt-1">
-                  ৭৫% (0.75) এর নিচে হলে স্বয়ংক্রিয়ভাবে মানবিক পর্যালোচনায় (Human Review) প্রেরণ।
-                </div>
-              </div>
-              <div className="p-3.5 rounded border border-[#E2E8F0] bg-[#F8FAFC]">
-                <div className="font-bold text-[#1E293B]">
-                  নাগরিক তথ্য গোপনীয়তা ও সম্মতি
-                </div>
-                <div className="text-[#64748B] mt-1">
-                  অভিযোগ জমার পূর্বে নাগরিকের সম্মতি গ্রহণ এবং ব্যক্তিগত ফোন নম্বর মাস্কিং সক্রিয়।
-                </div>
-              </div>
-              <div className="p-3.5 rounded border border-[#E2E8F0] bg-[#F8FAFC]">
-                <div className="font-bold text-[#1E293B]">
-                  ডেমো ডেটা ও নিরীক্ষা
-                </div>
-                <div className="text-[#64748B] mt-1">
-                  সার্ভার চলাকালীন স্থানীয় ডেমো স্টোরে কার্যকলাপের অডিট ট্রেইল সংরক্ষিত।
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+        <AuditSettingsPanel
+          auditLogs={auditLogs}
+          integrationLogs={integrationLogs}
+        />
       )}
     </InstitutionalAppShell>
   );
