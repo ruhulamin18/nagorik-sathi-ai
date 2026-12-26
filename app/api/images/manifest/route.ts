@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getPublicImagesManifest } from '@/src/lib/image-manifest';
+import { getPublicImagesManifest } from '@/lib/image-manifest';
 
 export const dynamic = 'force-dynamic';
 

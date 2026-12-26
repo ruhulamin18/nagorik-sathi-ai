@@ -703,7 +703,7 @@ export default function CaseTrackingAndOrchestrationView({
                     </div>
                   </div>
                   <div className="text-right font-mono tabular-nums text-[11px] text-slate-500 shrink-0">
-                    {new Date(ev.createdAt).toLocaleString('bn-BD')}
+                    {ev.createdAt ? new Date(ev.createdAt).toLocaleString('bn-BD') : '—'}
                   </div>
                 </div>
               ))}

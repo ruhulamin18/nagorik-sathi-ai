@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getPlatformSnapshot } from '@/src/db/repository.ts';
-import { runTenStepComplaintPipeline } from '@/src/lib/ai-pipeline.ts';
+import { getPlatformSnapshot } from '@/db/repository';
+import { runTenStepComplaintPipeline } from '@/lib/ai-pipeline';
 
 export async function POST(req: NextRequest) {
   try {

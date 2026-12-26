@@ -1,45 +1,35 @@
-export type ActiveRole =
-  | 'citizen'
-  | 'ward_desk'
-  | 'officer'
-  | 'supervisor'
-  | 'admin'
-  | 'researcher'
-  | 'auditor';
-
-export type WorkspaceTab =
-  | 'home'
-  | 'intake'
-  | 'track'
-  | 'services'
-  | 'my_cases'
-  | 'about_help'
-  | 'officer'
-  | 'supervisor'
-  | 'admin'
-  | 'research';
-
-export interface PlatformSnapshot {
-  users: any[];
-  roles: any[];
-  wards: any[];
-  departments: any[];
-  assets: any[];
-  responsibilityRules: any[];
-  slaRules: any[];
-  services: any[];
-  governmentDocuments: any[];
-  cases: any[];
-  caseTasks: any[];
-  caseEvents: any[];
-  evidence: any[];
-  routingReviews: any[];
-  duplicateCandidates: any[];
-  feedbackAppeals: any[];
-  notifications: any[];
-  auditLogs: any[];
-  integrationLogs: any[];
-  researchEvaluations: any[];
-  lastSyncedAt: string;
-  imageVersions?: Record<string, string>;
-}
+export type {
+  ActiveRole,
+  WorkspaceTab,
+  CaseStatus,
+  TaskStatus,
+  ComplaintCategory,
+  SeverityLevel,
+  BaseRecord,
+  CityCorporationRecord,
+  RoleRecord,
+  UserRecord,
+  GeoPolygon,
+  WardRecord,
+  DepartmentRecord,
+  AssetRecord,
+  SubTaskTemplateItem,
+  ResponsibilityRuleRecord,
+  SlaRuleRecord,
+  ServiceRecord,
+  GovernmentDocumentRecord,
+  ExtractedEntities,
+  CaseRecord,
+  CaseTaskRecord,
+  CaseEventRecord,
+  EvidenceRecord,
+  RoutingReviewRecord,
+  DuplicateCandidateRecord,
+  FeedbackAppealRecord,
+  NotificationRecord,
+  AuditLogRecord,
+  IntegrationLogRecord,
+  ResearchEvaluationRecord,
+  OfficerProfile,
+  PlatformSnapshot,
+} from '@/types/platform';

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getPlatformSnapshot } from '@/src/db/repository.ts';
+import { getPlatformSnapshot } from '@/db/repository';
 
 export async function POST(req: NextRequest) {
   try {

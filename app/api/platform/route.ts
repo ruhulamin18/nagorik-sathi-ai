@@ -8,9 +8,9 @@ import {
   createAdminConfigItem,
   deleteAdminConfigItem,
   getOrCreateFirebaseUser,
-} from '@/src/db/repository.ts';
-import { runTenStepComplaintPipeline } from '@/src/lib/ai-pipeline.ts';
-import { getPublicImagesManifest } from '@/src/lib/image-manifest';
+} from '@/db/repository';
+import { runTenStepComplaintPipeline } from '@/lib/ai-pipeline';
+import { getPublicImagesManifest } from '@/lib/image-manifest';
 
 export async function GET() {
   try {

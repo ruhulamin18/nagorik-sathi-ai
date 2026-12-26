@@ -1,5 +1,27 @@
-import { demoData, type DemoRecord } from '@/src/data/demoData';
-import type { PlatformSnapshot } from '@/components/nagorik/types';
+import { demoData, type DemoRecord } from '@/data/demoData';
+import type {
+  PlatformSnapshot,
+  UserRecord,
+  RoleRecord,
+  WardRecord,
+  DepartmentRecord,
+  AssetRecord,
+  ResponsibilityRuleRecord,
+  SlaRuleRecord,
+  ServiceRecord,
+  GovernmentDocumentRecord,
+  CaseRecord,
+  CaseTaskRecord,
+  CaseEventRecord,
+  EvidenceRecord,
+  RoutingReviewRecord,
+  DuplicateCandidateRecord,
+  FeedbackAppealRecord,
+  NotificationRecord,
+  AuditLogRecord,
+  IntegrationLogRecord,
+  ResearchEvaluationRecord,
+} from '@/types/platform';
 
 type DemoCollections = typeof demoData;
 type CollectionName = keyof DemoCollections;
@@ -60,26 +82,26 @@ function addAuditLog(fields: Record<string, unknown>) {
 
 export async function getPlatformSnapshot(): Promise<PlatformSnapshot> {
   return {
-    users: structuredClone(collection('users')),
-    roles: structuredClone(collection('roles')),
-    wards: structuredClone(collection('wards')),
-    departments: structuredClone(collection('departments')),
-    assets: structuredClone(collection('assets')),
-    responsibilityRules: structuredClone(collection('responsibilityRules')),
-    slaRules: structuredClone(collection('slaRules')),
-    services: structuredClone(collection('services')),
-    governmentDocuments: structuredClone(collection('governmentDocuments')),
-    cases: structuredClone(collection('cases')),
-    caseTasks: structuredClone(collection('caseTasks')),
-    caseEvents: structuredClone(collection('caseEvents')),
-    evidence: structuredClone(collection('evidence')),
-    routingReviews: structuredClone(collection('routingReviews')),
-    duplicateCandidates: structuredClone(collection('duplicateCandidates')),
-    feedbackAppeals: structuredClone(collection('feedbackAppeals')),
-    notifications: structuredClone(collection('notifications')),
-    auditLogs: structuredClone(collection('auditLogs')),
-    integrationLogs: structuredClone(collection('integrationLogs')),
-    researchEvaluations: structuredClone(collection('researchEvaluations')),
+    users: structuredClone(collection('users')) as unknown as UserRecord[],
+    roles: structuredClone(collection('roles')) as unknown as RoleRecord[],
+    wards: structuredClone(collection('wards')) as unknown as WardRecord[],
+    departments: structuredClone(collection('departments')) as unknown as DepartmentRecord[],
+    assets: structuredClone(collection('assets')) as unknown as AssetRecord[],
+    responsibilityRules: structuredClone(collection('responsibilityRules')) as unknown as ResponsibilityRuleRecord[],
+    slaRules: structuredClone(collection('slaRules')) as unknown as SlaRuleRecord[],
+    services: structuredClone(collection('services')) as unknown as ServiceRecord[],
+    governmentDocuments: structuredClone(collection('governmentDocuments')) as unknown as GovernmentDocumentRecord[],
+    cases: structuredClone(collection('cases')) as unknown as CaseRecord[],
+    caseTasks: structuredClone(collection('caseTasks')) as unknown as CaseTaskRecord[],
+    caseEvents: structuredClone(collection('caseEvents')) as unknown as CaseEventRecord[],
+    evidence: structuredClone(collection('evidence')) as unknown as EvidenceRecord[],
+    routingReviews: structuredClone(collection('routingReviews')) as unknown as RoutingReviewRecord[],
+    duplicateCandidates: structuredClone(collection('duplicateCandidates')) as unknown as DuplicateCandidateRecord[],
+    feedbackAppeals: structuredClone(collection('feedbackAppeals')) as unknown as FeedbackAppealRecord[],
+    notifications: structuredClone(collection('notifications')) as unknown as NotificationRecord[],
+    auditLogs: structuredClone(collection('auditLogs')) as unknown as AuditLogRecord[],
+    integrationLogs: structuredClone(collection('integrationLogs')) as unknown as IntegrationLogRecord[],
+    researchEvaluations: structuredClone(collection('researchEvaluations')) as unknown as ResearchEvaluationRecord[],
     lastSyncedAt: now().toISOString(),
   };
 }
