@@ -223,7 +223,7 @@ export default function HelpdeskWorkspaceView({
                 <tbody className="divide-y divide-[#E2E8F0] text-xs">
                   {filteredCases.slice(0, 8).map((c: any, idx: number) => {
                     const dept = (snapshot.departments || []).find(
-                      (d: any) => (d.deptId || d.departmentId) === c.primaryDepartmentId
+                      (d) => d.deptId === c.primaryDepartmentId
                     );
                     return (
                       <tr key={`${c.caseNumber || c.id || 'hd-case'}-${idx}`} className="hover:bg-[#F8FAFC]">
@@ -370,7 +370,7 @@ export default function HelpdeskWorkspaceView({
                   <tbody className="divide-y divide-[#E2E8F0] text-xs">
                     {filteredCases.map((c: any, idx: number) => {
                       const dept = (snapshot.departments || []).find(
-                        (d: any) => (d.deptId || d.departmentId) === c.primaryDepartmentId
+                        (d) => d.deptId === c.primaryDepartmentId
                       );
                       return (
                         <tr key={`${c.caseNumber || c.id || 'search-case'}-${idx}`} className="hover:bg-[#F8FAFC]">

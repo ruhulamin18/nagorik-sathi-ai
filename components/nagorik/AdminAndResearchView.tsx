@@ -297,7 +297,7 @@ export default function AdminAndResearchView({
                 </thead>
                 <tbody className="divide-y divide-[#E2E8F0] text-xs">
                   {departments.map((d: any, idx: number) => {
-                    const deptCode = d.deptId || d.departmentId || `DEPT-${idx}`;
+                    const deptCode = d.deptId || `DEPT-${idx}`;
                     const dCases = cases.filter(
                       (c: any) =>
                         c.primaryDepartmentId === deptCode ||
@@ -438,7 +438,7 @@ export default function AdminAndResearchView({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {departments.map((d: any, idx: number) => {
-              const deptCode = d.deptId || d.departmentId || `DEPT-${idx}`;
+              const deptCode = d.deptId || `DEPT-${idx}`;
               return (
                 <div
                   key={`${deptCode}-${idx}`}
@@ -693,7 +693,7 @@ export default function AdminAndResearchView({
                   className="w-full px-3 py-1.5 border border-[#CBD5E1] rounded text-xs font-bold"
                 >
                   {departments.map((d: any, idx: number) => {
-                    const deptCode = d.deptId || d.departmentId || `DEPT-${idx}`;
+                    const deptCode = d.deptId || `DEPT-${idx}`;
                     return (
                       <option key={`${deptCode}-${idx}`} value={deptCode}>
                         {d.nameBn}
@@ -713,7 +713,7 @@ export default function AdminAndResearchView({
                 >
                   <option value="">প্রযোজ্য নয়</option>
                   {departments.map((d: any, idx: number) => {
-                    const deptCode = d.deptId || d.departmentId || `DEPT-${idx}`;
+                    const deptCode = d.deptId || `DEPT-${idx}`;
                     return (
                       <option key={`${deptCode}-sup-${idx}`} value={deptCode}>
                         {d.nameBn}

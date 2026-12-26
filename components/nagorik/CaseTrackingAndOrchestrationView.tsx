@@ -91,41 +91,9 @@ const STATUS_DETAILS: Record<
   },
 };
 
-const DEPT_OFFICER_MAP: Record<
-  string,
-  { name: string; title: string; deptBn: string; phone: string }
-> = {
-  'DEPT-WASTE': {
-    name: 'প্রকৌ. কামরুল হাসান',
-    title: 'নির্বাহী কর্মকর্তা (বর্জ্য ব্যবস্থাপনা)',
-    deptBn: 'বর্জ্য ব্যবস্থাপনা বিভাগ',
-    phone: '০১৭১১-০০০১০৩',
-  },
-  'DEPT-DRAIN': {
-    name: 'প্রকৌ. তরিকুল ইসলাম',
-    title: 'সহকারী প্রকৌশলী (ড্রেনেজ ও খাল)',
-    deptBn: 'ড্রেনেজ ও খাল পরিষ্কার বিভাগ',
-    phone: '০১৭১১-০০০১০৪',
-  },
-  'DEPT-LIGHT': {
-    name: 'প্রকৌ. সাজ্জাদ হোসেন',
-    title: 'উপ-সহকারী প্রকৌশলী (বিদ্যুৎ ও সড়কবাতি)',
-    deptBn: 'বিদ্যুৎ ও সড়কবাতি বিভাগ',
-    phone: '০১৭১১-০০০১০৬',
-  },
-  'DEPT-ROAD': {
-    name: 'প্রকৌ. ফারহানা ইয়াসমিন',
-    title: 'নির্বাহী প্রকৌশলী (সড়ক সংস্কার)',
-    deptBn: 'সড়ক ও অবকাঠামো প্রকৌশল বিভাগ',
-    phone: '০১৭১১-০০০১০৫',
-  },
-  'DEPT-COORD': {
-    name: 'ড. মাহমুদুল হক',
-    title: 'প্রধান সমন্বয় ও তদারকি কর্মকর্তা',
-    deptBn: 'কেন্দ্রীয় নাগরিক সমন্বয় সেল',
-    phone: '০১৭১১-০০০১০৭',
-  },
-};
+import { OFFICER_DIRECTORY } from '@/data/constants';
+
+const DEPT_OFFICER_MAP = OFFICER_DIRECTORY;
 
 export default function CaseTrackingAndOrchestrationView({
   snapshot,
@@ -449,8 +417,8 @@ export default function CaseTrackingAndOrchestrationView({
                   <div className="text-[11px] font-semibold text-[#0891B2]">
                     মূল দায়িত্বপ্রাপ্ত কর্মকর্তা (Field Officer)
                   </div>
-                  <div className="text-sm font-bold text-[#004425]">{primaryOfficer.name}</div>
-                  <div className="text-slate-700 font-medium">{primaryOfficer.title}</div>
+                  <div className="text-sm font-bold text-[#004425]">{primaryOfficer.nameBn}</div>
+                  <div className="text-slate-700 font-medium">{primaryOfficer.designationBn}</div>
                   <div className="text-slate-600">{primaryOfficer.deptBn}</div>
                   <div className="text-slate-500 font-mono pt-0.5">
                     দাপ্তরিক যোগাযোগ: {primaryOfficer.phone}
@@ -531,7 +499,7 @@ export default function CaseTrackingAndOrchestrationView({
                     <div className="mt-3 pt-2 border-t border-slate-200/70 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
                       <span>
                         <strong>দায়িত্বপ্রাপ্ত কর্মকর্তা:</strong>{' '}
-                        {task.assignedOfficerName || `${taskOfficer.name} (${taskOfficer.deptBn})`}
+                        {task.assignedOfficerName || `${taskOfficer.nameBn} (${taskOfficer.deptBn})`}
                       </span>
                       <span>নির্ধারিত সময়: {task.slaHours} ঘণ্টা</span>
                     </div>

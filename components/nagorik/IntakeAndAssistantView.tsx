@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import WardInteractiveMap from './WardInteractiveMap';
 import { ActiveRole, PlatformSnapshot } from './types';
+import { OFFICER_DIRECTORY } from '@/data/constants';
 
 interface IntakeAndAssistantViewProps {
   snapshot: PlatformSnapshot;
@@ -26,42 +27,6 @@ interface IntakeAndAssistantViewProps {
   initialCategory?: string | null;
   onCaseCreated: (caseNumber: string, updatedSnapshot: PlatformSnapshot) => void;
 }
-
-const OFFICER_DIRECTORY: Record<
-  string,
-  { officerName: string; designation: string; deptName: string; slaText: string }
-> = {
-  'DEPT-WASTE': {
-    officerName: 'প্রকৌ. কামরুল হাসান',
-    designation: 'নির্বাহী কর্মকর্তা, বর্জ্য ব্যবস্থাপনা বিভাগ',
-    deptName: 'বর্জ্য ব্যবস্থাপনা বিভাগ',
-    slaText: '১২ – ২৪ ঘণ্টা',
-  },
-  'DEPT-DRAIN': {
-    officerName: 'প্রকৌ. তরিকুল ইসলাম',
-    designation: 'সহকারী প্রকৌশলী, ড্রেনেজ ও পয়ঃনিষ্কাশন বিভাগ',
-    deptName: 'ড্রেনেজ ও খাল পরিষ্কার বিভাগ',
-    slaText: '২৪ – ৪৮ ঘণ্টা',
-  },
-  'DEPT-LIGHT': {
-    officerName: 'প্রকৌ. সাজ্জাদ হোসেন',
-    designation: 'উপ-সহকারী প্রকৌশলী, বিদ্যুৎ ও সড়কবাতি বিভাগ',
-    deptName: 'বিদ্যুৎ ও সড়কবাতি বিভাগ',
-    slaText: '২৪ – ৩৬ ঘণ্টা',
-  },
-  'DEPT-ROAD': {
-    officerName: 'প্রকৌ. ফারহানা ইয়াসমিন',
-    designation: 'নির্বাহী প্রকৌশলী, সড়ক ও অবকাঠামো সংস্কার বিভাগ',
-    deptName: 'সড়ক ও অবকাঠামো প্রকৌশল বিভাগ',
-    slaText: '৪৮ – ৭২ ঘণ্টা',
-  },
-  'DEPT-COORD': {
-    officerName: 'ড. মাহমুদুল হক',
-    designation: 'প্রধান সমন্বয় কর্মকর্তা, নাগরিক সেবা সেল',
-    deptName: 'কেন্দ্রীয় নাগরিক সমন্বয় সেল',
-    slaText: '২৪ ঘণ্টা',
-  },
-};
 
 const QUICK_EXAMPLES = [
   {
@@ -132,21 +97,28 @@ export default function IntakeAndAssistantView({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem('nagorik_sathi_complaint_draft');
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') {
-        if (typeof parsed.title === 'string' && !initialCategory) setTitle(parsed.title);
-        if (typeof parsed.description === 'string') setDescription(parsed.description);
-        if (typeof parsed.wardId === 'string') setWardId(parsed.wardId);
-        if (typeof parsed.landmark === 'string') setLandmark(parsed.landmark);
-        if (typeof parsed.latitude === 'number' && Number.isFinite(parsed.latitude)) setLatitude(parsed.latitude);
-        if (typeof parsed.longitude === 'number' && Number.isFinite(parsed.longitude)) setLongitude(parsed.longitude);
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      try {
+        const raw = localStorage.getItem('nagorik_sathi_complaint_draft');
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          if (typeof parsed.title === 'string' && !initialCategory) setTitle(parsed.title);
+          if (typeof parsed.description === 'string') setDescription(parsed.description);
+          if (typeof parsed.wardId === 'string') setWardId(parsed.wardId);
+          if (typeof parsed.landmark === 'string') setLandmark(parsed.landmark);
+          if (typeof parsed.latitude === 'number' && Number.isFinite(parsed.latitude)) setLatitude(parsed.latitude);
+          if (typeof parsed.longitude === 'number' && Number.isFinite(parsed.longitude)) setLongitude(parsed.longitude);
+        }
+      } catch {
+        // Ignore invalid saved draft
       }
-    } catch {
-      // Ignore invalid saved draft
-    }
+    });
+    return () => {
+      active = false;
+    };
   }, [initialCategory]);
 
   const handleSaveDraft = () => {
@@ -671,14 +643,14 @@ export default function IntakeAndAssistantView({
                     </div>
                     <div>
                       <div className="text-sm font-bold text-[#004425]">
-                        {assignedOfficerInfo.officerName}
+                        {assignedOfficerInfo.nameBn}
                       </div>
                       <div className="text-slate-700 font-medium">
-                        {assignedOfficerInfo.designation}
+                        {assignedOfficerInfo.designationBn}
                       </div>
                       <div className="text-slate-600 mt-0.5 flex items-center gap-1">
                         <Building2 className="w-3.5 h-3.5 text-[#0891B2]" />
-                        <span>{assignedOfficerInfo.deptName}</span>
+                        <span>{assignedOfficerInfo.deptBn}</span>
                       </div>
                     </div>
                   </div>
@@ -711,7 +683,7 @@ export default function IntakeAndAssistantView({
                         </div>
                         <div className="text-slate-600">
                           দপ্তর: <strong>{sub.nameBn}</strong> · দায়িত্বপ্রাপ্ত কর্মকর্তা:{' '}
-                          <strong>{off.officerName}</strong>
+                          <strong>{off.nameBn}</strong>
                         </div>
                       </div>
                     );

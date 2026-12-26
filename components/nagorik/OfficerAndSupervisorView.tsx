@@ -379,7 +379,7 @@ export default function OfficerAndSupervisorView({
             >
               <option value="ALL">সকল দপ্তর (সমন্বিত ভিউ)</option>
               {departments.map((d: any, idx: number) => {
-                const deptCode = d.deptId || d.departmentId || `DEPT-${idx}`;
+                const deptCode = d.deptId || `DEPT-${idx}`;
                 return (
                   <option key={`${deptCode}-${idx}`} value={deptCode}>
                     {d.nameBn} ({deptCode})
@@ -680,10 +680,10 @@ export default function OfficerAndSupervisorView({
                           <div className="font-bold text-[#1E293B]">
                             {c.wardId}
                           </div>
-                          <div className="text-[#64748B]">{c.landmarkText || c.landmark}</div>
+                          <div className="text-[#64748B]">{c.landmark}</div>
                         </td>
                         <td className="py-3.5 px-4 font-bold text-[#1E293B] max-w-xs truncate">
-                          {c.titleBn || c.title}
+                          {c.title}
                         </td>
                         <td className="py-3.5 px-4 font-mono text-[#005b32]">
                           {c.primaryDepartmentId}
@@ -1022,7 +1022,7 @@ export default function OfficerAndSupervisorView({
                 >
                   {cases.map((c: any, idx: number) => (
                     <option key={`${c.caseNumber || c.id || 'case-opt'}-${idx}`} value={c.caseNumber}>
-                      {c.caseNumber} — {c.titleBn || c.title} ({c.status})
+                      {c.caseNumber} — {c.title} ({c.status})
                     </option>
                   ))}
                 </select>
@@ -1038,7 +1038,7 @@ export default function OfficerAndSupervisorView({
                   className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-md text-xs font-bold text-[#1E293B]"
                 >
                   {departments.map((d: any, idx: number) => {
-                    const deptCode = d.deptId || d.departmentId || `DEPT-${idx}`;
+                    const deptCode = d.deptId || `DEPT-${idx}`;
                     return (
                       <option key={`${deptCode}-${idx}`} value={deptCode}>
                         {d.nameBn} ({deptCode})
@@ -1331,10 +1331,10 @@ export default function OfficerAndSupervisorView({
                       </td>
                       <td className="py-3.5 px-4">
                         <div className="font-bold text-[#1E293B]">
-                          {c.titleBn || c.title}
+                          {c.title}
                         </div>
                         <div className="text-[#64748B]">
-                          {c.wardId} • {c.landmarkText || c.landmark}
+                          {c.wardId} • {c.landmark}
                         </div>
                       </td>
                       <td className="py-3.5 px-4">
@@ -1463,7 +1463,7 @@ export default function OfficerAndSupervisorView({
               </thead>
               <tbody className="divide-y divide-[#E2E8F0] text-xs">
                 {departments.map((d: any, idx: number) => {
-                  const deptCode = d.deptId || d.departmentId || `DEPT-${idx}`;
+                  const deptCode = d.deptId || `DEPT-${idx}`;
                   const dCases = cases.filter(
                     (c: any) => c.primaryDepartmentId === deptCode
                   );

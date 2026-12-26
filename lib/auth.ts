@@ -1,4 +1,5 @@
-import type { ActiveRole } from '@/components/nagorik/types';
+import type { ActiveRole } from '@/types/platform';
+import { WORKSPACE_LABELS } from '@/data/constants';
 
 export interface DemoCredential {
   role: Exclude<ActiveRole, 'citizen' | 'researcher' | 'auditor'>;
@@ -25,37 +26,37 @@ export const DEMO_CREDENTIALS: DemoCredential[] = [
     role: 'ward_desk',
     email: 'helpdesk@civic.gov.bd',
     password: 'demo123',
-    labelBn: '২. হেল্পডেস্ক কর্মক্ষেত্র (Helpdesk)',
-    roleTitleBn: 'হেল্পডেস্ক',
-    actorNameBn: 'হেল্পডেস্ক প্রতিনিধি',
-    designationBn: 'ওয়ার্ড সহায়তা কেন্দ্র (হেল্পডেস্ক)',
+    labelBn: WORKSPACE_LABELS.ward_desk.portalLabelBn,
+    roleTitleBn: WORKSPACE_LABELS.ward_desk.roleTitleBn,
+    actorNameBn: WORKSPACE_LABELS.ward_desk.actorNameBn,
+    designationBn: WORKSPACE_LABELS.ward_desk.designationBn,
   },
   {
     role: 'officer',
     email: 'officer@civic.gov.bd',
     password: 'demo123',
-    labelBn: '৩. বিভাগীয় কর্মকর্তা কর্মক্ষেত্র (Officer)',
-    roleTitleBn: 'বিভাগীয় কর্মকর্তা',
-    actorNameBn: 'প্রকৌ. কামরুল হাসান',
-    designationBn: 'বিভাগীয় কর্মকর্তা (বর্জ্য ও প্রকৌশল)',
+    labelBn: WORKSPACE_LABELS.officer.portalLabelBn,
+    roleTitleBn: WORKSPACE_LABELS.officer.roleTitleBn,
+    actorNameBn: WORKSPACE_LABELS.officer.actorNameBn,
+    designationBn: WORKSPACE_LABELS.officer.designationBn,
   },
   {
     role: 'supervisor',
     email: 'supervisor@civic.gov.bd',
     password: 'demo123',
-    labelBn: '৪. তদারকি কর্মকর্তা কর্মক্ষেত্র (Supervisor)',
-    roleTitleBn: 'তদারকি কর্মকর্তা',
-    actorNameBn: 'মো. তানভীর আহমেদ',
-    designationBn: 'তদারকি কর্মকর্তা ও এসএলএ মনিটর',
+    labelBn: WORKSPACE_LABELS.supervisor.portalLabelBn,
+    roleTitleBn: WORKSPACE_LABELS.supervisor.roleTitleBn,
+    actorNameBn: WORKSPACE_LABELS.supervisor.actorNameBn,
+    designationBn: WORKSPACE_LABELS.supervisor.designationBn,
   },
   {
     role: 'admin',
     email: 'admin@civic.gov.bd',
     password: 'demo123',
-    labelBn: '৫. প্রশাসনিক ব্যবস্থাপনা কর্মক্ষেত্র (Admin)',
-    roleTitleBn: 'অ্যাডমিন',
-    actorNameBn: 'সিস্টেম অ্যাডমিন',
-    designationBn: 'প্রশাসনিক ব্যবস্থাপনা ও অডিট',
+    labelBn: WORKSPACE_LABELS.admin.portalLabelBn,
+    roleTitleBn: WORKSPACE_LABELS.admin.roleTitleBn,
+    actorNameBn: WORKSPACE_LABELS.admin.actorNameBn,
+    designationBn: WORKSPACE_LABELS.admin.designationBn,
   },
 ];
 

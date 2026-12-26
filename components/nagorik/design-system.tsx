@@ -26,6 +26,8 @@ import { clearAuthSession } from '@/lib/auth';
  * Ensures replacing any file in /public/Images/ (Logo.png, bg1.png, bg2.png, bg3.png, etc.)
  * with the same filename automatically updates everywhere without stale caching.
  */
+export const ImageVersionsContext = React.createContext<Record<string, string>>({});
+
 export function getDynamicImageSrc(
   filename: string,
   versions?: Record<string, string>
@@ -40,9 +42,15 @@ export function getDynamicImageSrc(
 export function useDynamicImageVersions(
   initialVersions?: Record<string, string>
 ): Record<string, string> {
-  return initialVersions || {};
+  const ctxVersions = React.useContext(ImageVersionsContext);
+  if (initialVersions && Object.keys(initialVersions).length > 0) {
+    return initialVersions;
+  }
+  return ctxVersions;
 }
 
+export { WORKSPACE_LABELS, STATUS_META } from '@/data/constants';
+import { STATUS_META, WORKSPACE_LABELS } from '@/data/constants';
 
 /**
  * Centralized Bangla Institutional Dictionary
@@ -72,79 +80,6 @@ export const BN_DICT = {
   wardManagement: 'ওয়ার্ড ব্যবস্থাপনা',
   assetManagement: 'সম্পদ ব্যবস্থাপনা',
   auditLogs: 'নিরীক্ষা লগ',
-};
-
-export const WORKSPACE_LABELS: Record<
-  ActiveRole,
-  {
-    titleBn: string;
-    subtitleBn: string;
-    actorNameBn: string;
-    designationBn: string;
-  }
-> = {
-  citizen: {
-    titleBn: 'নাগরিক পোর্টাল',
-    subtitleBn: 'সার্বজনীন নাগরিক সেবা ও অভিযোগ ট্র্যাকিং বাতায়ন',
-    actorNameBn: 'জনাব আব্দুর রহিম',
-    designationBn: 'নিবন্ধিত নাগরিক (ওয়ার্ড নং ০২, কাজীপাড়া)',
-  },
-  ward_desk: {
-    titleBn: 'হেল্পডেস্ক কর্মক্ষেত্র',
-    subtitleBn: 'নাগরিক সহায়তা, অভিযোগ নিবন্ধন ও তথ্য যাচাই কেন্দ্র',
-    actorNameBn: 'শারমিন আক্তার',
-    designationBn: 'ওয়ার্ড সহায়ক কর্মকর্তা (হেল্পডেস্ক ও কল সেন্টার)',
-  },
-  officer: {
-    titleBn: 'বিভাগীয় কর্মকর্তা কর্মক্ষেত্র',
-    subtitleBn: 'দপ্তরভিত্তিক নির্ধারিত কাজ, উপ-কাজ ও সমাধানের প্রমাণ ব্যবস্থাপনা',
-    actorNameBn: 'প্রকৌ. তরিকুল ইসলাম',
-    designationBn: 'নির্বাহী প্রকৌশলী (ড্রেনেজ ও জলাবদ্ধতা নিরসন বিভাগ)',
-  },
-  supervisor: {
-    titleBn: 'তদারকি কর্মকর্তা কর্মক্ষেত্র',
-    subtitleBn: 'রাউটিং অনুমোদন, আন্তঃবিভাগীয় সমন্বয় ও নিষ্পত্তি যাচাই',
-    actorNameBn: 'প্রকৌ. মাহবুবুর রহমান',
-    designationBn: 'তত্ত্বাবধায়ক প্রকৌশলী ও আঞ্চলিক তদারকি কর্মকর্তা',
-  },
-  admin: {
-    titleBn: 'প্রশাসনিক ব্যবস্থাপনা কর্মক্ষেত্র',
-    subtitleBn: 'দপ্তর, ওয়ার্ড, রাউটিং নিয়ম, এসএলএ ও নিরীক্ষা লগ ব্যবস্থাপনা',
-    actorNameBn: 'ড. শফিকুল ইসলাম',
-    designationBn: 'সিস্টেম প্রশাসক ও প্রধান ডিজিটাল সেবা কর্মকর্তা',
-  },
-  researcher: {
-    titleBn: 'প্রশাসনিক ও মূল্যায়ন কর্মক্ষেত্র',
-    subtitleBn: 'সিস্টেম কার্যকারিতা ও সেবা মানদণ্ড বিশ্লেষণ',
-    actorNameBn: 'ড. শফিকুল ইসলাম',
-    designationBn: 'সিস্টেম বিশ্লেষক',
-  },
-  auditor: {
-    titleBn: 'নিরীক্ষা কর্মক্ষেত্র',
-    subtitleBn: 'কার্যক্রম ও নিরীক্ষা লগ যাচাই',
-    actorNameBn: 'জনাব মাহমুদুল হাসান',
-    designationBn: 'নিরীক্ষা কর্মকর্তা',
-  },
-};
-
-export const STATUS_META: Record<
-  string,
-  {
-    labelBn: string;
-    variant: 'success' | 'warning' | 'error' | 'info' | 'neutral';
-  }
-> = {
-  Submitted: { labelBn: 'অভিযোগ জমা হয়েছে', variant: 'info' },
-  'Under review': { labelBn: 'অনুমোদনের অপেক্ষায়', variant: 'warning' },
-  Assigned: { labelBn: 'দায়িত্বপ্রাপ্ত বিভাগে প্রেরিত', variant: 'info' },
-  'In progress': { labelBn: 'কার্যক্রম চলমান', variant: 'info' },
-  Blocked: { labelBn: 'পূর্ববর্তী কাজের অপেক্ষায়', variant: 'warning' },
-  'Resolution submitted': { labelBn: 'সমাধান জমা হয়েছে', variant: 'warning' },
-  Resolved: { labelBn: 'সমাধান সম্পন্ন', variant: 'success' },
-  Reopened: { labelBn: 'পুনরায় খোলা হয়েছে', variant: 'error' },
-  Closed: { labelBn: 'বন্ধ করা হয়েছে', variant: 'success' },
-  Completed: { labelBn: 'সম্পন্ন হয়েছে', variant: 'success' },
-  Pending: { labelBn: 'অপেক্ষমাণ', variant: 'neutral' },
 };
 
 export function StatusBadge({ status }: { status: string }) {

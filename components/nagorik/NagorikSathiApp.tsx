@@ -46,9 +46,11 @@ import {
   StatusBadge,
   StatCard,
   PageHeader,
+  ImageVersionsContext,
   getDynamicImageSrc,
   useDynamicImageVersions,
 } from './design-system';
+import { OFFICER_DIRECTORY, toBanglaNumber } from '@/data/constants';
 import IntakeAndAssistantView from './IntakeAndAssistantView';
 import CaseTrackingAndOrchestrationView from './CaseTrackingAndOrchestrationView';
 import ServiceDiscoveryAndRagView from './ServiceDiscoveryAndRagView';
@@ -118,46 +120,6 @@ function normalizeRole(role?: string): ActiveRole {
   if (r === 'auditor') return 'auditor';
   return 'citizen';
 }
-
-const OFFICER_DIRECTORY: Record<
-  string,
-  {
-    nameBn: string;
-    designationBn: string;
-    phone: string;
-    deptBn: string;
-    roomBn: string;
-  }
-> = {
-  'DEPT-WASTE': {
-    nameBn: 'প্রকৌ. কামরুল হাসান',
-    designationBn: 'সহকারী প্রধান বর্জ্য ব্যবস্থাপনা কর্মকর্তা',
-    phone: '০১৭১১-২২৩৩৪৪',
-    deptBn: 'বর্জ্য ব্যবস্থাপনা বিভাগ',
-    roomBn: 'কক্ষ নং ৩১২, নগর ভবন (জোন-২)',
-  },
-  'DEPT-DRAIN': {
-    nameBn: 'প্রকৌ. তরিকুল ইসলাম',
-    designationBn: 'নির্বাহী প্রকৌশলী (ড্রেনেজ ও খাল)',
-    phone: '০১৭১১-৫৫৬৬৭৭',
-    deptBn: 'ড্রেনেজ ও জলাবদ্ধতা নিরসন বিভাগ',
-    roomBn: 'কক্ষ নং ৪০৫, নগর ভবন (জোন-২)',
-  },
-  'DEPT-LIGHT': {
-    nameBn: 'প্রকৌ. সাজ্জাদ হোসেন',
-    designationBn: 'নির্বাহী প্রকৌশলী (বিদ্যুৎ ও সড়কবাতি)',
-    phone: '০১৭১১-৮৮৯৯০০',
-    deptBn: 'বিদ্যুৎ ও সড়কবাতি বিভাগ',
-    roomBn: 'কক্ষ নং ২১৮, নগর ভবন (জোন-২)',
-  },
-  'DEPT-ROAD': {
-    nameBn: 'প্রকৌ. ফারহানা ইয়াসমিন',
-    designationBn: 'নির্বাহী প্রকৌশলী (পুরকৌশল ও সড়ক)',
-    phone: '০১৭১৩-১১২২৩৩',
-    deptBn: 'সড়ক ও ফুটপাত সংস্কার বিভাগ',
-    roomBn: 'কক্ষ নং ৪১০, নগর ভবন (জোন-২)',
-  },
-};
 
 const EMPTY_SNAPSHOT: PlatformSnapshot = {
   users: [],
@@ -386,10 +348,10 @@ export default function NagorikSathiApp({
     if (!snapshot?.cases) return;
 
     const found = snapshot.cases.find(
-      (c: any) =>
+      (c) =>
         c.caseNumber?.toLowerCase().includes(q) ||
-        c.titleBn?.toLowerCase().includes(q) ||
-        c.landmarkText?.toLowerCase().includes(q)
+        c.title?.toLowerCase().includes(q) ||
+        c.landmark?.toLowerCase().includes(q)
     );
 
     if (found) {
@@ -427,7 +389,7 @@ export default function NagorikSathiApp({
   // ============================================================================
   if (activeRole === 'ward_desk') {
     return (
-      <>
+      <ImageVersionsContext.Provider value={imageVersions}>
         <DataLoadAlert
           message={dataLoadError}
           onRetry={fetchData}
@@ -439,13 +401,13 @@ export default function NagorikSathiApp({
           onRoleChange={handleRoleSwitch}
           onSnapshotUpdated={setSnapshot}
         />
-      </>
+      </ImageVersionsContext.Provider>
     );
   }
 
   if (activeRole === 'officer') {
     return (
-      <>
+      <ImageVersionsContext.Provider value={imageVersions}>
         <DataLoadAlert
           message={dataLoadError}
           onRetry={fetchData}
@@ -463,13 +425,13 @@ export default function NagorikSathiApp({
             setActiveTab('track');
           }}
         />
-      </>
+      </ImageVersionsContext.Provider>
     );
   }
 
   if (activeRole === 'supervisor') {
     return (
-      <>
+      <ImageVersionsContext.Provider value={imageVersions}>
         <DataLoadAlert
           message={dataLoadError}
           onRetry={fetchData}
@@ -487,7 +449,7 @@ export default function NagorikSathiApp({
             setActiveTab('track');
           }}
         />
-      </>
+      </ImageVersionsContext.Provider>
     );
   }
 
@@ -497,7 +459,7 @@ export default function NagorikSathiApp({
     activeRole === 'auditor'
   ) {
     return (
-      <>
+      <ImageVersionsContext.Provider value={imageVersions}>
         <DataLoadAlert
           message={dataLoadError}
           onRetry={fetchData}
@@ -511,7 +473,7 @@ export default function NagorikSathiApp({
           onRefresh={fetchData}
           onSnapshotUpdated={setSnapshot}
         />
-      </>
+      </ImageVersionsContext.Provider>
     );
   }
 
@@ -519,13 +481,17 @@ export default function NagorikSathiApp({
   // WORKSPACE A: CITIZEN PORTAL (Public Website + Citizen Features)
   // ============================================================================
   const cases = snapshot.cases || [];
-  const resolvedCount = cases.filter((c: any) =>
+  const totalCasesCount = cases.length;
+  const resolvedCount = cases.filter((c) =>
     ['Resolved', 'Closed'].includes(c.status)
   ).length;
   const activeCasesCount = cases.filter(
-    (c: any) => !['Resolved', 'Closed'].includes(c.status)
+    (c) => !['Resolved', 'Closed'].includes(c.status)
   ).length;
-  const reopenedCases = cases.filter((c: any) => c.status === 'Reopened');
+  const overdueCount = cases.filter((c) => Boolean(c.isOverdue)).length;
+  const resolutionRatePercent =
+    totalCasesCount > 0 ? Math.round((resolvedCount / totalCasesCount) * 100) : 0;
+  const reopenedCases = cases.filter((c) => c.status === 'Reopened');
 
   // Public Navigation Links (Strictly text-only, NO icons next to link text, NO duplicate "নতুন অভিযোগ" link)
   const publicNavLinks: { id: WorkspaceTab; label: string }[] = [
@@ -537,6 +503,7 @@ export default function NagorikSathiApp({
   ];
 
   return (
+    <ImageVersionsContext.Provider value={imageVersions}>
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#1E293B] relative">
       {/* Full-Page Bangladesh Civic & Heritage Line-Art Frame (bg3.png) */}
       <div
@@ -903,7 +870,7 @@ export default function NagorikSathiApp({
                           <FileText className="w-3.5 h-3.5" />
                         </div>
                         <div className="text-sm sm:text-base font-bold text-[#1E40AF] tabular-nums leading-tight">
-                          ১,২৭৫
+                          {toBanglaNumber(totalCasesCount)}
                         </div>
                         <div className="text-[10px] font-bold text-[#1E3A8A]">
                           মোট অভিযোগ
@@ -916,7 +883,7 @@ export default function NagorikSathiApp({
                           <Settings className="w-3.5 h-3.5" />
                         </div>
                         <div className="text-sm sm:text-base font-bold text-[#B45309] tabular-nums leading-tight">
-                          ৯৫৩
+                          {toBanglaNumber(activeCasesCount)}
                         </div>
                         <div className="text-[10px] font-bold text-[#92400E]">
                           প্রক্রিয়াধীন
@@ -929,7 +896,7 @@ export default function NagorikSathiApp({
                           <CheckCircle2 className="w-3.5 h-3.5" />
                         </div>
                         <div className="text-sm sm:text-base font-bold text-[#15803D] tabular-nums leading-tight">
-                          ৩০৮
+                          {toBanglaNumber(resolvedCount)}
                         </div>
                         <div className="text-[10px] font-bold text-[#166534]">
                           সমাধান হয়েছে
@@ -942,7 +909,7 @@ export default function NagorikSathiApp({
                           <Clock className="w-3.5 h-3.5" />
                         </div>
                         <div className="text-sm sm:text-base font-bold text-[#B91C1C] tabular-nums leading-tight">
-                          ১৪
+                          {toBanglaNumber(overdueCount)}
                         </div>
                         <div className="text-[10px] font-bold text-[#991B1B]">
                           সময়সীমা পার
@@ -1097,7 +1064,7 @@ export default function NagorikSathiApp({
                         </div>
                         <div>
                           <div className="text-base sm:text-lg font-bold text-white tabular-nums leading-tight">
-                            ১,২৬,৪৫০+
+                            {toBanglaNumber(totalCasesCount)}
                           </div>
                           <div className="text-[11px] text-white/85 mt-0.5">
                             মোট অভিযোগ
@@ -1111,7 +1078,7 @@ export default function NagorikSathiApp({
                         </div>
                         <div>
                           <div className="text-base sm:text-lg font-bold text-white tabular-nums leading-tight">
-                            ১,০৮,৩২০+
+                            {toBanglaNumber(resolvedCount)}
                           </div>
                           <div className="text-[11px] text-white/85 mt-0.5">
                             সমাধান হয়েছে
@@ -1125,7 +1092,7 @@ export default function NagorikSathiApp({
                         </div>
                         <div>
                           <div className="text-base sm:text-lg font-bold text-white tabular-nums leading-tight">
-                            ১৮,১৩০+
+                            {toBanglaNumber(activeCasesCount)}
                           </div>
                           <div className="text-[11px] text-white/85 mt-0.5">
                             প্রক্রিয়াধীন
@@ -1139,7 +1106,7 @@ export default function NagorikSathiApp({
                         </div>
                         <div>
                           <div className="text-base sm:text-lg font-bold text-white tabular-nums leading-tight">
-                            ৯৮%
+                            {toBanglaNumber(resolutionRatePercent)}%
                           </div>
                           <div className="text-[11px] text-white/85 mt-0.5">
                             সমাধানের হার
@@ -1256,16 +1223,16 @@ export default function NagorikSathiApp({
                   <tbody className="divide-y divide-[#E2E8F0] text-xs">
                     {cases.slice(0, 8).map((c: any) => {
                       const dept = (snapshot.departments || []).find(
-                        (d: any) => d.departmentId === c.primaryDepartmentId
+                        (d) => d.deptId === c.primaryDepartmentId
                       );
                       const officer =
                         OFFICER_DIRECTORY[c.primaryDepartmentId] ||
                         OFFICER_DIRECTORY['DEPT-WASTE'];
                       const caseSubtasks = (snapshot.caseTasks || []).filter(
-                        (st: any) => st.caseNumber === c.caseNumber
+                        (st) => st.caseNumber === c.caseNumber
                       );
-                      const completedSubtasks = caseSubtasks.filter((st: any) =>
-                        ['Completed', 'Resolution submitted'].includes(
+                      const completedSubtasks = caseSubtasks.filter((st) =>
+                        ['Completed', 'Resolution submitted', 'Verified'].includes(
                           st.status
                         )
                       ).length;
@@ -1280,10 +1247,10 @@ export default function NagorikSathiApp({
                           </td>
                           <td className="py-3.5 px-4 max-w-xs">
                             <div className="font-bold text-[#1E293B] truncate">
-                              {c.titleBn}
+                              {c.title}
                             </div>
                             <div className="text-[#64748B] truncate mt-0.5">
-                              {c.landmarkText}
+                              {c.landmark}
                             </div>
                           </td>
                           <td className="py-3.5 px-4">
@@ -1620,9 +1587,9 @@ export default function NagorikSathiApp({
                         </td>
                         <td className="py-3.5 px-4">
                           <div className="font-bold text-[#1E293B]">
-                            {c.titleBn}
+                            {c.title}
                           </div>
-                          <div className="text-[#64748B]">{c.landmarkText}</div>
+                          <div className="text-[#64748B]">{c.landmark}</div>
                         </td>
                         <td className="py-3.5 px-4 font-mono text-[#005b32] font-bold">
                           {c.primaryDepartmentId}
@@ -1939,5 +1906,6 @@ export default function NagorikSathiApp({
         </div>
       )}
     </div>
+    </ImageVersionsContext.Provider>
   );
 }

@@ -142,6 +142,10 @@ export default function WardInteractiveMap({
 
   const mapZoom = selectedWardId === 'ALL' && !pickedLocation ? 12 : 14;
 
+  // Capture initial center/zoom in refs so Leaflet initializes once without re-creating the map
+  const initialCenterRef = useRef<[number, number]>(mapCenter);
+  const initialZoomRef = useRef<number>(mapZoom);
+
   // Initialize Leaflet map on client only
   useEffect(() => {
     let active = true;
@@ -154,8 +158,8 @@ export default function WardInteractiveMap({
       leafletRef.current = L;
 
       const map = L.map(mapContainerRef.current, {
-        center: mapCenter,
-        zoom: mapZoom,
+        center: initialCenterRef.current,
+        zoom: initialZoomRef.current,
         zoomControl: true,
         scrollWheelZoom: true,
       });
